@@ -484,7 +484,7 @@ Every merge or push to `main` updates the game server, as Cloudflare already upd
 Good to know:
 
 - Every merge restarts the server, even one that only changed documents.
-- It deploys the newest commit on `main` that passed CI, one deploy at a time.
+- It always deploys the newest commit on `main`, only if CI passed for it, and one deploy at a time.
 - There is no automatic undo. To go back, revert the change on `main` (the **Revert** button on the merged pull request, then merge that); the revert deploys like any other change.
 - Edits to `deploy/.env` on the server, and changes to Caddy's settings, are not applied by it (see [Updating the server by hand](#updating-the-server-by-hand)).
 
