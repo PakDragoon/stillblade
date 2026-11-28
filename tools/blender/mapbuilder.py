@@ -52,6 +52,9 @@ SKY_NAME = "sky.jpg"
 SKY_PATH = os.path.join(OUT_DIR, SKY_NAME)
 HDRI_PATH = os.path.join(SOURCE_DIR, "hdri", "kloofendal_48d_partly_cloudy_puresky_2k.hdr")
 
+# Map ids in release order: the order of the client's map menu (index.json). Add each new map to the END.
+MAP_ORDER = ["greybox", "warehouse", "trailerpark", "drycreek"]
+
 TEXTURE_SIZE = 1024
 TEXTURE_WEBP_QUALITY = 82
 PAINT_TINT = 2.0             # paint decals: floor texture x COLOR_0 x 2 (COLOR_0 is <= 1)
@@ -129,9 +132,10 @@ class Build:
             self.items.append(dict(name=b["name"], key=m.category_surface[b["category"]], mn=b["mn"], mx=b["mx"],
                                    tint=b["tint"], hide=b["hide"]))
         for v in m.visuals:
-            it = dict(name=v["name"], key=v["surface"], mn=v["mn"], mx=v["mx"], tint=v["tint"], hide=())
+            it = dict(name=v["name"], key=v["surface"], mn=v["mn"], mx=v["mx"], tint=v["tint"], hide=(),
+                      lm=v.get("lm", 1.0))
             if v.get("obb"):        # oriented (turned) box: own faces, never hides another face
-                it.update(obb=True, corners=v["corners"], obb_hide=v["hide"])
+                it.update(obb=True, corners=v["corners"], obb_hide=v["hide"], under=v.get("under", False))
             self.items.append(it)
         # Invisible collision volumes (hide "all") are neither drawn nor occluders.
         self.items = [it for it in self.items if "all" not in it["hide"]]
@@ -213,7 +217,7 @@ def obb_faces(it, idx):
         n = (e1[1] * e3[2] - e1[2] * e3[1], e1[2] * e3[0] - e1[0] * e3[2], e1[0] * e3[1] - e1[1] * e3[0])
         ln = math.sqrt(sum(c * c for c in n))
         n = tuple(c / ln for c in n)
-        if fname in it["obb_hide"] or n[2] < -0.7:
+        if fname in it["obb_hide"] or (n[2] < -0.7 and not it.get("under")):
             hidden += 1
             continue
         axis = max(range(3), key=lambda i: abs(n[i]))
@@ -240,24 +244,8 @@ def collect_faces(b):
     box_solids = [s for s in solids if s is not far]
     map_mn = [min(s[0][i] for s in box_solids) for i in range(3)]
     map_mx = [max(s[1][i] for s in box_solids) for i in range(3)]
-    far = ((1e9, 1e9, 1e9), (1e9, 1e9, 1e9))        # oriented boxes take no part in hiding faces
-    solids = [far if it.get("obb") else (it["mn"], it["mx"]) for it in b.items]
-    if any(it.get("obb") for it in b.items):
-        real = [i for i, it in enumerate(b.items) if not it.get("obb")]
-        grid = mapkit.Grid2D([solids[i] for i in real], 2.0)
-        grid.buckets = {k: [real[j] for j in v] for k, v in grid.buckets.items()}
-    else:
-        grid = mapkit.Grid2D(solids, 2.0)
-    box_solids = [s for s in solids if s is not far]
-    map_mn = [min(s[0][i] for s in box_solids) for i in range(3)]
-    map_mx = [max(s[1][i] for s in box_solids) for i in range(3)]
     faces, hidden = [], 0
     for idx, it in enumerate(b.items):
-        if it.get("obb"):
-            fs, hd = obb_faces(it, idx)
-            faces.extend(fs)
-            hidden += hd
-            continue
         if it.get("obb"):
             fs, hd = obb_faces(it, idx)
             faces.extend(fs)
@@ -377,8 +365,6 @@ def pack_lightmap(faces, size):
 
 def world_uv(p, axis):
     x, y, z = p
-    if isinstance(axis, tuple):         # a turned face: along its horizontal direction, and up
-        return (x * axis[0] + y * axis[1], z)
     if isinstance(axis, tuple):         # a turned face: along its horizontal direction, and up
         return (x * axis[0] + y * axis[1], z)
     return {2: (x, y), 1: (x, z), 0: (y, z)}[axis]
@@ -676,8 +662,6 @@ def build_scene(b, atlas_size, albedos):
 def faces_on_plane(faces, axis, sign, c):
     return [f for f in faces if f["axis"] == axis and f["sign"] == sign and abs(f["pts"][0][axis] - c) < 1e-4
             and not f.get("obb")]
-    return [f for f in faces if f["axis"] == axis and f["sign"] == sign and abs(f["pts"][0][axis] - c) < 1e-4
-            and not f.get("obb")]
 
 
 def decal_polys(faces, d):
@@ -909,7 +893,6 @@ def load_hdri_split(m):
 
 def find_face(faces, point, axis, sign):
     for f in faces:
-        if f["axis"] == axis and f["sign"] == sign and not f.get("obb") and face_st(f, point) is not None:
         if f["axis"] == axis and f["sign"] == sign and not f.get("obb") and face_st(f, point) is not None:
             return f
     return None
@@ -1286,7 +1269,8 @@ def write_json(b, baked, with_paint):
 
 
 def write_index():
-    """client/public/maps/index.json: every map JSON in the folder, for the client's map menu."""
+    """client/public/maps/index.json: every map JSON in the folder, for the client's map menu,
+    in MAP_ORDER (ids not listed there follow, alphabetically)."""
     maps = []
     for fn in sorted(os.listdir(OUT_DIR)):
         if not fn.endswith(".json") or fn == "index.json":
@@ -1298,6 +1282,8 @@ def write_index():
             continue
         if isinstance(d, dict) and "boxes" in d and "name" in d:
             maps.append({"id": d["name"], "name": d.get("displayName", d["name"])})
+    # Stable sort: maps missing from MAP_ORDER tie after the listed ones and stay in file-name order.
+    maps.sort(key=lambda m: MAP_ORDER.index(m["id"]) if m["id"] in MAP_ORDER else len(MAP_ORDER))
     path = os.path.join(OUT_DIR, "index.json")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump({"maps": maps}, f, indent=2)

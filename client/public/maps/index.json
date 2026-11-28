@@ -1,20 +1,20 @@
 {
   "maps": [
     {
-      "id": "drycreek",
-      "name": "Dry Creek"
-    },
-    {
       "id": "greybox",
       "name": "Training Yard"
+    },
+    {
+      "id": "warehouse",
+      "name": "Warehouse"
     },
     {
       "id": "trailerpark",
       "name": "Trailer Park"
     },
     {
-      "id": "warehouse",
-      "name": "Warehouse"
+      "id": "drycreek",
+      "name": "Dry Creek"
     }
   ]
 }

@@ -21,9 +21,9 @@ Planned names (change them if you change your mind):
 3. **In Cloudflare DNS for `orcavalley.com`, add an `A` record**: name `stillblade-server`, value the VPS IP, and set the proxy status to **DNS only** (grey cloud, not orange). Wait until `nslookup stillblade-server.orcavalley.com` prints the VPS IP (B6). See "Cloudflare proxying" under Part B for why grey.
 4. **Log in, create your user, switch on the firewall, install Docker** (B3, B4, B5).
 5. **Clone the repository on the VPS and fill in `deploy/.env`** (B7, B8) with the `SB_DOMAIN` and `SB_ALLOWED_ORIGINS` from the table.
-6. **Start the server**: `docker compose up -d --build` in the `deploy` folder (B9). Open `https://stillblade-server.orcavalley.com/health`; you should see `{"ok":true,...}`. `docker compose logs game` must say `maps greybox, warehouse (default warehouse)`.
+6. **Start the server**: `docker compose up -d --build` in the `deploy` folder (B9). Open `https://stillblade-server.orcavalley.com/health`; you should see `{"ok":true,...}`. `docker compose logs game` must say `maps drycreek, greybox, trailerpark, warehouse (default warehouse)` (the log lists ids alphabetically, not in menu order).
 7. **Create the client on Cloudflare Pages** (Part A): connect the GitHub repository, build command `npm run build:client`, output folder `dist/client`, variables `VITE_SERVER_URL` and `NODE_VERSION`, then add the custom domain `stillblade.orcavalley.com`.
-8. **Play**: open `https://stillblade.orcavalley.com`, choose a map and room code, and send friends a link such as `https://stillblade.orcavalley.com/?map=warehouse&room=ABCD`. Maps: `greybox` (shown as "Training Yard"), `warehouse` and `drycreek`.
+8. **Play**: open `https://stillblade.orcavalley.com`, choose a map and room code, and send friends a link such as `https://stillblade.orcavalley.com/?map=warehouse&room=ABCD`. Maps, in menu order: `greybox` (shown as "Training Yard"), `warehouse`, `trailerpark` (shown as "Trailer Park") and `drycreek` (shown as "Dry Creek").
 
 If something fails, see Troubleshooting at the bottom.
 
