@@ -8,7 +8,7 @@ Browser tactical FPS (PlayCanvas engine as a library, TypeScript, Vite; authorit
 
 - `npm run dev` starts the game server and the web client. `npm test`. `npm run typecheck`.
 - `npm run bot` adds a scripted test player (`-- --shoot`, `--pistol`, `--aim`, `--map <id>`, `--room <code>`).
-- `npm run map -- <id>` rebuilds a map in headless Blender (`greybox` or `warehouse`).
+- `npm run map -- <id>` rebuilds a map in headless Blender (`greybox`, `warehouse`, `trailerpark` or `drycreek`).
 
 ## Rules
 
