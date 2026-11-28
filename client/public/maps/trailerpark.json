@@ -6272,6 +6272,10 @@
         "albedo": "tex_metal.webp",
         "tile": 2.5
       },
+      "map_art": {
+        "albedo": "tex_trailerpark_sample.webp",
+        "tile": 1.0
+      },
       "map_paint": {
         "albedo": "tex_floor.webp",
         "tile": 2.5,

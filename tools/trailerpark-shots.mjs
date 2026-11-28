@@ -3,7 +3,8 @@
 //
 //   SB_SERVER_PORT=8090 npx tsx server/src/main.ts      (one terminal)
 //   npx vite --port 5190 --strictPort                   (another)
-//   node tools/trailerpark-shots.mjs [--out docs/review/maps/trailerpark] [--tier low]
+//   node tools/trailerpark-shots.mjs [--out docs/review/maps/trailerpark] [--tier low] [--art-sample]
+// --attach uses a separately started Chrome at --cdp instead of launching a new browser.
 //
 // The client joins a practice room on the map; the camera is then placed at each view (a nav node snapped under it,
 // raised to standing or crouched eye height). Headless Chrome renders with SwiftShader (software GL): frame times mean
@@ -24,7 +25,9 @@ const CLIENT = arg('client', 'http://localhost:5190');
 const SERVER = arg('server', 'ws://localhost:8090');
 const CHROME = arg('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 const PORT = Number(arg('cdp', '9235'));
+const ATTACH = process.argv.includes('--attach');
 const ONLY = arg('only', '');
+const SAMPLE = process.argv.includes('--art-sample');
 const W = 1280, H = 720;
 const EYE = 1.62, EYE_CROUCHED = 1.02;
 
@@ -47,6 +50,13 @@ const VIEWS = [
     { name: '14_house_inside', pos: [-8.5, 0, 25.4], yaw: -80, pitch: -4, note: 'inside house 17, looking east' },
     { name: '15_box18_yard_gap', pos: [-6.8, 0, 17.6], yaw: 0, pitch: -4, note: 'the A-yard wall gap beside box 18' },
     { name: '16_apv', pos: [-5.5, 0, 9.5], yaw: -40, pitch: -2, note: 'the APV in the A yard' }
+];
+
+const SAMPLE_VIEWS = [
+    { name: '01_service_lane', pos: [-3.9, 0, 3.2], yaw: -14, pitch: -10, note: 'Service Lane, looking toward the north fence' },
+    { name: '02_pump_house', pos: [0.0, 0, 3.5], yaw: -65, pitch: -2, note: 'Pump House siding and the approach to A' },
+    { name: '03_site_a_entrance', pos: [2.6, 0, -2.5], yaw: -94, pitch: -3, note: 'Site A main entrance at standing eye height' },
+    { name: '04_overhead', pos: [3.6, 25, 2], yaw: 0, pitch: -90, aerial: true, note: 'Overhead of the yard and both barracks' }
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -135,7 +145,7 @@ async function waitFor(cdp, expr, ms, what) {
 async function run() {
     mkdirSync(OUT, { recursive: true });
     const profile = join(tmpdir(), `sb-tp-shots-${process.pid}`);
-    const chrome = spawn(CHROME, [
+    const chrome = ATTACH ? null : spawn(CHROME, [
         '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`,
         '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--mute-audio', '--no-first-run',
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'
@@ -152,10 +162,16 @@ async function run() {
         await waitFor(cdp, 'window.__sb && window.__sb.mapData && window.__sb.mapData.name === "trailerpark" && window.__sb.stats().alive', 120000, 'spawn on trailerpark');
         await cdp.eval(HOOKS);
         await cdp.eval('document.body.classList.add("no-stats"); __frames(40)');
-        for (const v of VIEWS) {
+        if (SAMPLE) await cdp.eval(`(() => {
+            const style = document.createElement('style');
+            style.textContent = 'body > :not(#game) { display: none !important; }';
+            document.head.appendChild(style);
+        })()`);
+        for (const v of SAMPLE ? SAMPLE_VIEWS : VIEWS) {
             if (ONLY && !ONLY.split(',').includes(v.name)) continue;
-            const p = await cdp.eval(`__nearestNode(${v.pos.join(',')})`);
-            const eye = v.crouch ? EYE_CROUCHED : EYE;
+            const p = v.aerial ? v.pos : await cdp.eval(`__nearestNode(${v.pos.join(',')})`);
+            const eye = v.aerial ? 0 : v.crouch ? EYE_CROUCHED : EYE;
+            if (v.aerial) await cdp.eval('window.__sb.app.scene.layers.getLayerByName("Viewmodel").enabled = false');
             await cdp.eval(`window.__shot.cam = [${v.pos[0]}, ${p[1] + eye}, ${v.pos[2]}, ${v.pitch}, ${v.yaw}]; __frames(14)`);
             const draws = await cdp.eval('__draws()');
             const r = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 86 });
@@ -167,9 +183,11 @@ async function run() {
         writeFileSync(join(OUT, 'shots.json'), JSON.stringify(report, null, 1));
         cdp.ws.close();
     } finally {
-        chrome.kill();
-        await sleep(500);
-        try { rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ }
+        if (chrome) {
+            chrome.kill();
+            await sleep(500);
+            try { rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ }
+        }
     }
 }
 

@@ -1,0 +1,114 @@
+﻿{
+    "greybox":  {
+                    "tier":  "low",
+                    "views":  [
+                                  {
+                                      "name":  "01_service_lane",
+                                      "note":  "Service Lane, looking toward the north fence",
+                                      "camera":  [
+                                                     -3.9,
+                                                     1.62,
+                                                     3.2,
+                                                     -14,
+                                                     -10
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "02_pump_house",
+                                      "note":  "Pump House siding and the approach to A",
+                                      "camera":  [
+                                                     0,
+                                                     1.62,
+                                                     3.5,
+                                                     -65,
+                                                     -2
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "03_site_a_entrance",
+                                      "note":  "Site A main entrance at standing eye height",
+                                      "camera":  [
+                                                     2.6,
+                                                     1.62,
+                                                     -2.5,
+                                                     -94,
+                                                     -3
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "04_overhead",
+                                      "note":  "Overhead of the yard and both barracks",
+                                      "camera":  [
+                                                     3.6,
+                                                     25,
+                                                     2,
+                                                     0,
+                                                     -90
+                                                 ],
+                                      "drawCalls":  7
+                                  }
+                              ],
+                    "pageErrors":  [
+
+                                   ]
+                },
+    "artSample":  {
+                      "tier":  "low",
+                      "views":  [
+                                    {
+                                        "name":  "01_service_lane",
+                                        "note":  "Service Lane, looking toward the north fence",
+                                        "camera":  [
+                                                       -3.9,
+                                                       1.62,
+                                                       3.2,
+                                                       -14,
+                                                       -10
+                                                   ],
+                                        "drawCalls":  9
+                                    },
+                                    {
+                                        "name":  "02_pump_house",
+                                        "note":  "Pump House siding and the approach to A",
+                                        "camera":  [
+                                                       0,
+                                                       1.62,
+                                                       3.5,
+                                                       -65,
+                                                       -2
+                                                   ],
+                                        "drawCalls":  9
+                                    },
+                                    {
+                                        "name":  "03_site_a_entrance",
+                                        "note":  "Site A main entrance at standing eye height",
+                                        "camera":  [
+                                                       2.6,
+                                                       1.62,
+                                                       -2.5,
+                                                       -94,
+                                                       -3
+                                                   ],
+                                        "drawCalls":  9
+                                    },
+                                    {
+                                        "name":  "04_overhead",
+                                        "note":  "Overhead of the yard and both barracks",
+                                        "camera":  [
+                                                       3.6,
+                                                       25,
+                                                       2,
+                                                       0,
+                                                       -90
+                                                   ],
+                                        "drawCalls":  8
+                                    }
+                                ],
+                      "pageErrors":  [
+
+                                     ]
+                  }
+}

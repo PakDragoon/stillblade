@@ -119,6 +119,10 @@ class Build:
         self.baked_name = m.id + "_baked.webp"
         self.baked_path = os.path.join(OUT_DIR, self.baked_name)
         self.export_names = {k: "map_" + k for k in m.surfaces + ["paint"]}
+        self.textures = dict(mapkit.TEXTURE_LIBRARY)
+        if m.art_atlas:
+            self.export_names["art"] = "map_art"
+            self.textures["art"] = {"out": m.art_atlas["file"], "tile": 1.0}
         # Every solid drawn: collision boxes, then visual-only boxes.
         self.items = []
         for b in m.boxes:
@@ -444,7 +448,7 @@ def grid_cuts(p0, e, axis_world, spacing):
 
 
 def subdivide(b, f):
-    """Cut a face into sub-quads that carry vertex colour. Returns [(pts, lm, cols)]."""
+    """Cut a face at vertex-colour seams and any projected albedo boundary."""
     p = f["pts"]
     e1 = [p[1][i] - p[0][i] for i in range(3)]
     e3 = [p[3][i] - p[0][i] for i in range(3)]
@@ -476,8 +480,25 @@ def subdivide(b, f):
             s_cuts, t_cuts = hcuts, vcuts
         else:
             s_cuts, t_cuts = vcuts, hcuts
-    S = [0.0] + sorted(s_cuts) + [1.0]
-    T = [0.0] + sorted(t_cuts) + [1.0]
+    projection = None
+    if b.m.art_atlas and not f.get("obb"):
+        for region in b.m.art_atlas["regions"]:
+            if (axis, f["sign"]) != region["normal"] or it["name"] not in region["items"]:
+                continue
+            tang = [i for i in range(3) if i != axis]
+            lo, hi = region["bounds"]
+            if any(max(q[i] for q in p) <= a + EPS or min(q[i] for q in p) >= z - EPS
+                   for i, a, z in zip(tang, lo, hi)):
+                continue
+            if projection:
+                raise RuntimeError("multiple art projections on face of " + it["name"])
+            projection = region
+            for cuts, edge in ((s_cuts, e1), (t_cuts, e3)):
+                for i, a, z in zip(tang, lo, hi):
+                    if abs(edge[i]) > EPS:
+                        cuts.extend(t for edge_pos in (a, z) if EPS < (t := (edge_pos - p[0][i]) / edge[i]) < 1 - EPS)
+    S = [0.0] + sorted(set(s_cuts)) + [1.0]
+    T = [0.0] + sorted(set(t_cuts)) + [1.0]
     tint = item_tint(b, f)
     amp = b.m.noise_amp.get(key, 0.0)
 
@@ -513,7 +534,11 @@ def subdivide(b, f):
                 mz = sum(q[2] for q in pts) / 4
                 lv = level_below(mz)
                 band = "skirt" if mz - lv < SKIRT_H else ("cap" if mz > f["top"] - CAP_H else "body")
-            out.append((pts, lm, [colour(q, band, lv) for q in pts]))
+            if projection and all(a - EPS <= sum(q[k] for q in pts) / 4 <= z + EPS
+                                  for k, a, z in zip(tang, lo, hi)):
+                out.append((pts, lm, [(1.0, 1.0, 1.0)] * 4, projection["uv"], "art"))
+            else:
+                out.append((pts, lm, [colour(q, band, lv) for q in pts], f.get("uvdir") or axis, key))
     return out
 
 
@@ -588,7 +613,7 @@ def make_mesh_object(name, quads, mat_keys, materials):
             corner = mesh.loops[li].vertex_index - starts[pi]
             if not 0 <= corner < len(pts):
                 raise RuntimeError("unexpected loop order after validate()")
-            uv_world.data[li].uv = world_uv(pts[corner], axis)
+            uv_world.data[li].uv = axis(pts[corner]) if callable(axis) else world_uv(pts[corner], axis)
             uv_lm.data[li].uv = lm[corner]
             c = cols[corner]
             col.data[li].color = (c[0], c[1], c[2], 1.0)
@@ -605,9 +630,9 @@ def build_scene(b, atlas_size, albedos):
     density, fill = pack_lightmap(faces, atlas_size)
     quads = []
     for f in faces:
-        for pts, lm, cols in subdivide(b, f):
-            quads.append((pts, lm, cols, f.get("uvdir") or f["axis"], f["key"]))
-    used = [k for k in b.m.surfaces if any(f["key"] == k for f in faces)]
+        quads.extend(subdivide(b, f))
+    used_keys = {q[4] for q in quads}
+    used = [k for k in b.m.surfaces + ["art"] if k in used_keys]
     mats = [make_bake_material("bake_" + k, albedos[k]) for k in used]
     obj, nverts = make_mesh_object(b.m.id + "_world", quads, used, mats)
     log("world mesh: %d faces kept, %d hidden faces removed, %d sub-quads, %d verts"
@@ -1071,7 +1096,7 @@ def look_data(b, with_paint):
     """Render setup for client/src/maplook.ts (not gameplay data)."""
     mats = {}
     for key in b.used_surfaces:
-        t = mapkit.TEXTURE_LIBRARY[key]
+        t = b.textures[key]
         mats[b.export_names[key]] = {"albedo": t["out"], "tile": t["tile"]}
     if with_paint:
         pt = mapkit.TEXTURE_LIBRARY[b.m.paint_surface]
@@ -1099,6 +1124,13 @@ def _image_rgb(img):
     px = np.empty(w * h * 4, dtype=np.float32)
     img.pixels.foreach_get(px)
     return px.reshape(h, w, 4)[..., :3].astype(np.float64)
+
+
+def texture_pixels(path):
+    img = _read_image(path)
+    pixels = _image_rgb(img)
+    bpy.data.images.remove(img)
+    return pixels
 
 
 def _save_image(rgb_srgb, path, fmt, quality):
@@ -1264,6 +1296,22 @@ def build(m, opts):
     if m.paint_surface not in keys:
         keys.append(m.paint_surface)
     albedos = process_textures(keys)
+    if m.art_atlas:
+        atlas = m.art_atlas
+        atlas_path = os.path.join(OUT_DIR, atlas["file"])
+        source_textures = os.path.join(SOURCE_DIR, "textures")
+        missing = [name for name in atlas["sources"] if not os.path.isfile(os.path.join(source_textures, name))]
+        if not missing:
+            pixels = atlas["pixels"](
+                lambda path: texture_pixels(os.path.join(OUT_DIR, path)),
+                lambda path: texture_pixels(os.path.join(source_textures, path)))
+            _save_image(pixels, atlas_path, "WEBP", TEXTURE_WEBP_QUALITY)
+        elif os.path.isfile(atlas_path):
+            log("art atlas: source missing, reusing shipped %s" % atlas["file"])
+        else:
+            raise RuntimeError("art atlas source files missing from %s: %s" % (source_textures, ", ".join(missing)))
+        albedos["art"] = (0.22, 0.22, 0.22)  # approximate diffuse bounce, as on the other bake surfaces
+        keys.append("art")
     process_sky()
     obj, faces = build_scene(b, size, albedos)
     paint = build_paint(b, faces)          # before the bake, so a misplaced decal fails fast
@@ -1293,7 +1341,7 @@ def build(m, opts):
         log("site %s centre: %s" % (s["name"], centre([s["min"], s["max"]])))
     total = 0
     files = [b.glb_path, b.json_path, b.baked_path, SKY_PATH] + \
-        [os.path.join(OUT_DIR, mapkit.TEXTURE_LIBRARY[k]["out"]) for k in keys]
+        [os.path.join(OUT_DIR, b.textures[k]["out"]) for k in keys]
     for p in files:
         if os.path.exists(p):
             total += os.path.getsize(p)

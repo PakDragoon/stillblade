@@ -178,6 +178,7 @@ class MapDef:
         self.floor_categories = {"floor"}    # categories whose tops are floor levels
         self.lights = []         # dicts: type POINT / AREA / SPOT, pos, colour, power, ...
         self.decals = []         # dicts: corners (4 x xyz), axis, sign, off, colour
+        self.art_atlas = None    # optional baked-albedo projections on existing faces
         self.sample_spots = []   # (label, point, axis, sign) printed after the bake
         self.low_ceilings = []   # dicts: name, mn, mx, clearance, crouch (allowed low ceilings, see low_ceiling)
         self.max_sightline = None    # metres; None = not checked for this map

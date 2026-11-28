@@ -21,6 +21,7 @@ import math
 
 import mapshapes as ms
 from mapkit import MapDef
+from maps import _trailerpark_art
 
 MAP = MapDef("trailerpark", "Trailer Park")
 m = MAP
@@ -653,8 +654,7 @@ for name, (x0, y0), (x1, y1), z in m.sites:
 m.floor_text("A", (13.4, 2.6), 0.0, 2.2, PAINT["A"]["line"], up=(0, 1), stroke=0.2)
 m.floor_text("B", (-18.02, 19.2), PIT, 1.6, PAINT["B"]["line"], up=(0, 1), stroke=0.18)
 SIGN = (0.82, 0.8, 0.74)
-for letter, centre, axis, sign in (("A", (A_W - HT, 5.1, 1.75), 0, -1),          # west wall, beside entrance 25
-                                   ("A", (12.5, A_N + HT, 1.75), 1, 1),          # north wall, east of crouch 8
+for letter, centre, axis, sign in (("A", (12.5, A_N + HT, 1.75), 1, 1),          # north wall, east of crouch 8
                                    ("B", (X(292), 15.4, 1.75), 0, -1)):          # centre L block, facing the pit
     m.wall_rect(centre, axis, sign, 1.7, 2.1, SIGN, layer=0)
     m.wall_text(letter, centre, axis, sign, 1.6, PAINT[letter]["line"], stroke=0.2)
@@ -748,3 +748,5 @@ m.sample_spots = [
     ("roof 6 top", (10.0, -4.3, ROOF6_TOP), 2, 1),
     ("walkway top", (26.0, -10.0, RAISED_H), 2, 1),
 ]
+
+m.art_atlas = _trailerpark_art.attach(m)
