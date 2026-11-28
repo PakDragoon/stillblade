@@ -98,6 +98,8 @@ export class Ui {
     quiet = false;
 
     private inGame = false;
+    /** `endGame` ran: no game panel opens again on this page. */
+    private ended = false;
     private typing = false;
     private chatTeam = false;
     private lockLostAt = -1e9;
@@ -183,6 +185,7 @@ export class Ui {
     }
 
     private open(screen: HTMLElement): void {
+        if (this.ended) return;
         screen.classList.add('open');
         if (screen === this.pause) this.renderPausePlayers();
         if (this.hooks.isLocked()) this.hooks.unlock();
@@ -549,6 +552,41 @@ export class Ui {
         if (reload) button('Reload game', 'primary', row, () => location.reload());
         else if (canRetry) button('Try again', 'primary', row, () => this.hooks.retry());
         button('Back to menu', '', row, () => this.hooks.backToMenu());
+        this.error.classList.add('open');
+        this.hint.style.display = 'none';
+        row.querySelector('button')?.focus();
+    }
+
+    /**
+     * The connection is over for good (a server restart): closes every game panel and releases the mouse, and from now
+     * on nothing the game was still doing can open one over the screen that says so. Only a page load undoes it.
+     */
+    endGame(): void {
+        this.ended = true;
+        this.inGame = false;
+        this.cancelBinding();
+        for (const s of [this.loading, this.lobby, this.pause, this.settingsScreen, this.loadoutScreen, this.result, this.feedback]) s.classList.remove('open');
+        this.summaryOpen = false;
+        for (const e of [this.strip, this.voteBanner, this.toastEl, this.hint]) e.style.display = 'none';
+        this.chatForm.classList.remove('open');
+        this.chatInput.blur();
+        if (this.typing) { this.typing = false; this.hooks.typing(false); }
+        if (this.hooks.isLocked()) this.hooks.unlock();
+    }
+
+    /**
+     * A full screen about the server: a title, a plain message and its buttons, the first of them the main one.
+     * `waiting` adds a moving bar and leaves every button plain (there is nothing to press but the way out).
+     */
+    showServerScreen(title: string, message: string, buttons: { label: string; run: () => void }[], waiting = false): void {
+        this.hideScreens();
+        this.error.replaceChildren();
+        const c = h('div', 'card calm', '', this.error);
+        h('h2', '', title, c);
+        h('p', '', message, c).setAttribute('role', 'status');
+        if (waiting) h('i', '', '', h('div', 'bar', '', c));
+        const row = h('div', 'row', '', c);
+        buttons.forEach((b, i) => button(b.label, i === 0 && !waiting ? 'primary' : '', row, b.run));
         this.error.classList.add('open');
         this.hint.style.display = 'none';
         row.querySelector('button')?.focus();
