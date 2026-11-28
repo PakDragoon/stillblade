@@ -3,7 +3,7 @@
 //
 //   SB_SERVER_PORT=8090 npx tsx server/src/main.ts      (one terminal)
 //   npx vite --port 5190 --strictPort                   (another)
-//   node tools/trailerpark-shots.mjs [--out docs/review/maps/trailerpark] [--tier low] [--art-sample]
+//   node tools/trailerpark-shots.mjs [--out docs/review/maps/trailerpark] [--tier low] [--art-sample | --art-pass]
 // --attach uses a separately started Chrome at --cdp instead of launching a new browser.
 //
 // The client joins a practice room on the map; the camera is then placed at each view (a nav node snapped under it,
@@ -27,7 +27,8 @@ const CHROME = arg('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.
 const PORT = Number(arg('cdp', '9235'));
 const ATTACH = process.argv.includes('--attach');
 const ONLY = arg('only', '');
-const SAMPLE = process.argv.includes('--art-sample');
+const ART_PASS = process.argv.includes('--art-pass');
+const ART_SAMPLE = process.argv.includes('--art-sample');
 const W = 1280, H = 720;
 const EYE = 1.62, EYE_CROUCHED = 1.02;
 
@@ -57,6 +58,20 @@ const SAMPLE_VIEWS = [
     { name: '02_pump_house', pos: [0.0, 0, 3.5], yaw: -65, pitch: -2, note: 'Pump House siding and the approach to A' },
     { name: '03_site_a_entrance', pos: [2.6, 0, -2.5], yaw: -94, pitch: -3, note: 'Site A main entrance at standing eye height' },
     { name: '04_overhead', pos: [3.6, 25, 2], yaw: 0, pitch: -90, aerial: true, note: 'Overhead of the yard and both barracks' }
+];
+
+const PASS_VIEWS = [
+    ...SAMPLE_VIEWS.slice(0, 3),
+    { name: '04_drain_b', pos: [-20.0, -1.2, -15.65], yaw: -87, pitch: 4, note: 'Inside Site B, looking at the Drain sign' },
+    { ...VIEWS[3], name: '05_drain_steps', note: 'Site B looking north from the south stair' },
+    { name: '06_office', pos: [5.5, 0, 32.15], yaw: 11, pitch: -1, note: 'Office from the south' },
+    { name: '07_catwalk', pos: [23.3, 0, -7.6], yaw: -132, pitch: -1, note: 'North ramp from the east-side ground corridor' },
+    { ...VIEWS[8], name: '08_north_crawl', pos: [9.17, 0, -8.7], pitch: 10, note: 'North barrack low clearance entrance' },
+    { name: '09_trailers', pos: [-28.4, 0, 10.9], yaw: -56, pitch: -5, note: 'West lane and the two trailers' },
+    { name: '10_bus', pos: [12.8, 0, -10.8], yaw: 13, pitch: -2, note: 'North route from the A barrack toward the yellow bus' },
+    { name: '11_south_ramp', pos: [24.0, 0, 16.1], yaw: -27, pitch: -3, note: 'South ramp from its ground approach' },
+    { name: '12_overhead', pos: [0, 58, 0], yaw: 0, pitch: -90, aerial: true, note: 'Full map from overhead' },
+    { name: '13_east_route', pos: [17, 25, 4.0], yaw: 0, pitch: -90, aerial: true, note: 'Both ramps, the shared landing, and box 10 leading to hole 7' }
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -162,16 +177,42 @@ async function run() {
         await waitFor(cdp, 'window.__sb && window.__sb.mapData && window.__sb.mapData.name === "trailerpark" && window.__sb.stats().alive', 120000, 'spawn on trailerpark');
         await cdp.eval(HOOKS);
         await cdp.eval('document.body.classList.add("no-stats"); __frames(40)');
-        if (SAMPLE) await cdp.eval(`(() => {
+        if (ART_PASS) {
+            report.spawnWalk = await cdp.eval(`(async () => {
+                const sb = window.__sb;
+                const before = [...sb.state.pos];
+                window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
+                await __frames(20);
+                window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' }));
+                const after = [...sb.state.pos];
+                const metres = Math.hypot(after[0] - before[0], after[2] - before[2]);
+                return { before, after, metres, alive: sb.stats().alive, tier: sb.graphics.tier };
+            })()`);
+            if (!report.spawnWalk.alive || report.spawnWalk.metres < 0.2 || report.spawnWalk.tier !== TIER) {
+                throw new Error(`practice movement smoke failed: ${JSON.stringify(report.spawnWalk)}`);
+            }
+            console.log(`practice movement ${report.spawnWalk.metres.toFixed(2)} m on ${report.spawnWalk.tier}`);
+        }
+        if (ART_PASS || ART_SAMPLE) await cdp.eval(`(() => {
             const style = document.createElement('style');
             style.textContent = 'body > :not(#game) { display: none !important; }';
             document.head.appendChild(style);
         })()`);
-        for (const v of SAMPLE ? SAMPLE_VIEWS : VIEWS) {
+        for (const v of ART_PASS ? PASS_VIEWS : ART_SAMPLE ? SAMPLE_VIEWS : VIEWS) {
             if (ONLY && !ONLY.split(',').includes(v.name)) continue;
             const p = v.aerial ? v.pos : await cdp.eval(`__nearestNode(${v.pos.join(',')})`);
             const eye = v.aerial ? 0 : v.crouch ? EYE_CROUCHED : EYE;
             if (v.aerial) await cdp.eval('window.__sb.app.scene.layers.getLayerByName("Viewmodel").enabled = false');
+            if (ART_PASS && v.aerial) await cdp.eval(`(() => {
+                const root = window.__sb.app.root;
+                root.findByName('sky').enabled = false;
+                root.findByName('camera').camera.clearColor.set(0.13, 0.16, 0.17, 1);
+                for (const render of root.findComponents('render')) {
+                    for (const instance of render.meshInstances ?? []) {
+                        if (instance.material.getParameter('uFog')) instance.material.setParameter('uFog', new Float32Array(4));
+                    }
+                }
+            })()`);
             await cdp.eval(`window.__shot.cam = [${v.pos[0]}, ${p[1] + eye}, ${v.pos[2]}, ${v.pitch}, ${v.yaw}]; __frames(14)`);
             const draws = await cdp.eval('__draws()');
             const r = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 86 });

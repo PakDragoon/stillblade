@@ -1,6 +1,6 @@
 """
 Trailer Park (file id `trailerpark`, also called APV Courtyard): the owner's drawing as a playable
-greybox, with Test Map 1's look. Built with `npm run map -- trailerpark`.
+map. Built with `npm run map -- trailerpark`. The art pass projects finishes onto the greybox faces.
 
 Source of truth: docs/maps/trailer-park.webp (1000 x 1000 px, north up), read with
 docs/maps/trailer-park-notes.md (the numbered features) and the owner-approved Blender preview
@@ -56,9 +56,9 @@ ROOF6_TOP, ROOF6_T = 2.0, 0.15
 HOUSE_H = 3.0
 EAST_SILL_H = 1.2
 PIT = -1.2                   # Site B floor (TRENCH_DEPTH)
-RAISED_H = 1.2               # walkway 13
+RAISED_H = ROOF6_TOP         # the middle landing and hole 7 share one level
 RISE, TREAD = 0.2, 0.45      # stairs (B pit)
-PLANK_TREAD = 0.45           # plank stairs: Test Map 1's treads (see plank() for why not the drawn 4.5 m ramp)
+RAMP_TREAD = 0.5             # invisible treads under the two end ramps
 GROUND_Z0 = -1.6
 
 m.surfaces = ["floor", "wall_outer", "wall_inner", "crate", "metal"]
@@ -327,6 +327,7 @@ A_N_IN, A_S_IN = A_N - HT, A_S + HT
 PASS_W = X(709) + HT                        # passage: from block 6's east face ...
 PASS_E = X(778) - HT                        # ... to the closed east room
 UPPER_E = X(769)                            # the walls above the passage roof end here (preview)
+P_N, P_S = A_M4 - HT, A_M5 + HT             # edges of the level route across to roof 6
 C8 = (X(620), X(642))                       # crouch opening 8 (1.54 m)
 C9 = (X(632) - 0.7, X(632) + 0.7)           # crouch opening 9, widened from 1.12 m to 1.4 m (MIN_WALKWAY)
 E25 = (Y(473), Y(445))                      # main entrance 25 (1.96 m)
@@ -343,7 +344,8 @@ wx("a_north_wall_e", 416, C8[1], A_E + HT)
 # east wall with the window sill
 wy("a_east_wall_n", 818, W16[1], A_N - HT)
 wy("n16_window_sill", 818, W16[0], W16[1], EAST_SILL_H)
-wy("a_east_wall_s", 818, A_S + HT, W16[0])
+wy("a_east_wall_s_north", 818, P_N, W16[0])
+wy("a_east_wall_s_south", 818, A_S + HT, P_S)
 # south wall with crouch opening 9
 wx("a_south_wall_w", 706, A_W - HT, C9[0])
 wx("n9_crouch_lintel", 706, C9[0], C9[1], WALL_H, CROUCH_CLEAR)
@@ -356,11 +358,10 @@ for tag, py in (("n4", 527), ("n5", 596)):
 # block 6: closed under its roof (its 0.5 m slot in the drawn east wall is too narrow for a player), so
 # solid; its top is roof 6 (2.0 m), one step from box 10
 block("n6_block", "inner_wall", (A_W - HT, A_M5 + HT, PASS_W, A_M4 - HT), ROOF6_TOP)
-# the closed east room (no entrance in the drawing): solid
-block("a_east_room", "inner_wall", (PASS_E, A_M5 + HT, A_E_IN, A_M4 - HT), WALL_H)
+# The closed room is solid below its roof. Its top joins the level route across to hole 7.
+block("a_east_room", "platform", (PASS_E, P_S, A_E + HT, P_N), ROOF6_TOP)
 # roof 6 over the passage, with hole 7
 H7 = px_rect(728, 543, 772, 581)
-P_N, P_S = A_M4 - HT, A_M5 + HT
 for nm, r in (("n6_roof_w", (PASS_W, P_S, H7[0], P_N)), ("n6_roof_e", (H7[2], P_S, PASS_E, P_N)),
               ("n6_roof_n", (H7[0], H7[3], H7[2], P_N)), ("n6_roof_s", (H7[0], P_S, H7[2], H7[1]))):
     block(nm, "platform", r, ROOF6_TOP, ROOF6_TOP - ROOF6_T)
@@ -414,49 +415,41 @@ block("n24_a_se_box", "inner_wall", (A_E + HT, Y(744), X(838), Y(715)), WALL_H) 
 block("n10_jump_box_to_roof6", "crate", (X(549), Y(574), A_W - HT, Y(556)), JUMP_H)
 
 # =============================================================================================
-# East route: raised walkway 13, plank stairs 14 and 15, jump boxes at both ends
+# East route: ramps at both ends and a flat landing across to roof 6
 # =============================================================================================
 WALK_X0, WALK_X1 = X(852), X(900)
 WALK_N, WALK_S = Y(380), Y(700)
-CORR_X0 = A_E + HT                          # the ground corridor between the barracks and the walkway
-block("n13_raised_walkway", "platform", (WALK_X0, WALK_S, WALK_X1, WALK_N), RAISED_H)
-block("n13_walkway_bay", "platform", (WALK_X1, Y(596), X(918), Y(526)), RAISED_H)   # fills the outer wall's bay
-# Between the two plank tops the drawing closes the ground corridor with two short walls; that pocket
-# could be dropped into from the walkway and never left, so it is filled to walkway height instead.
+CORR_X0 = A_E + HT
+RAMP_RUN = RAMP_TREAD * (round(RAISED_H / RISE) - 1)
+NORTH_RAMP_FOOT = WALK_N - 1.5       # level approach beyond the existing north jump box
+NORTH_LANDING, SOUTH_LANDING = NORTH_RAMP_FOOT - RAMP_RUN, WALK_S + RAMP_RUN
+block("n13_raised_walkway", "platform", (WALK_X0, SOUTH_LANDING, WALK_X1, NORTH_LANDING), RAISED_H)
+block("n13_walkway_bay", "platform", (WALK_X1, Y(596), X(918), Y(526)), RAISED_H)
+block("n13_walkway_west", "platform", (CORR_X0, P_S, WALK_X0, P_N), RAISED_H)
 
 
-def plank(name, y_top, direction):
-    """Stairs (hidden) up the walkway's west side across the whole corridor, ending at y_top (where the
-    drawing's plank meets the walkway), under a visual board ramp whose surface stays at or below every
-    step, so nobody sinks into it.
-
-    The stairs fill the corridor (2.25 m) because a narrower plank leaves a slot beside it under
-    MIN_WALKWAY. They keep the drawn top end but are 2.25 m long, not the drawn 4.5 m: plank 14 would
-    otherwise pass the east window, and from its steps the 1.2 m sill could be jumped onto from
-    outside, making the window (one way out, by box 16) a way in."""
-    y_low = y_top - direction * PLANK_TREAD * 5
-    top = m.flight(name, CORR_X0, WALK_X0, y_low, direction, 0.0, RAISED_H, RISE, PLANK_TREAD, axis="y",
-                   hide=("all",))
-    run = PLANK_TREAD * 6
+def plank(name, y_low, direction):
+    """Use the existing axis-aligned stair collision beneath each visual ramp."""
+    m.flight(name, WALK_X0, WALK_X1, y_low, direction, 0.0, RAISED_H, RISE, RAMP_TREAD,
+             axis="y", hide=("all",))
+    run = RAMP_RUN + RAMP_TREAD
     ang = math.degrees(math.atan2(RAISED_H, run))
     thick = 0.06
     length = math.hypot(run, RAISED_H)
     cy = y_low + direction * run / 2
     cz = RAISED_H / 2 - thick / 2 / math.cos(math.radians(ang))
-    nb = 7
+    nb = 8
     gap = 0.04
-    width = WALK_X0 - CORR_X0
+    width = WALK_X1 - WALK_X0
     bw = (width - gap * (nb - 1)) / nb
     for k in range(nb):
-        x0 = CORR_X0 + k * (bw + gap)
+        x0 = WALK_X0 + k * (bw + gap)
         m.visual("%s_board_%d" % (name, k + 1), "crate", (x0, cy - length / 2, cz - thick / 2),
                  (x0 + bw, cy + length / 2, cz + thick / 2), pitch=ang * direction, hide=("bottom",))
-    return top
 
 
-P14_TOP = plank("n14_plank_north", Y(530), -1)
-P15_TOP = plank("n15_plank_south", Y(592), 1)
-block("n13_walkway_west", "platform", (CORR_X0, P15_TOP, WALK_X0, P14_TOP), RAISED_H)
+plank("n14_plank_north", NORTH_RAMP_FOOT, -1)
+plank("n15_plank_south", WALK_S, 1)
 EC_BOX = (X(873), WALK_N, WALK_X1, Y(348))
 block("n24_east_corridor_box", "inner_wall", EC_BOX, WALL_H)
 block("n13_jump_box_north_end", "crate", (WALK_X0, WALK_N, EC_BOX[0], Y(364)), JUMP_H)
@@ -628,7 +621,7 @@ m.route_gates = {
     "A": [("main entrance 25 (west door)", (A_W - 0.5, E25[0], -0.1, A_W + 0.5, E25[1], 0.1)),
           ("crouch opening 8 (north wall)", (C8[0], A_N - 0.3, -0.1, C8[1], A_N + 0.3, 0.1)),
           ("crouch opening 9 (south barrack, passage)", (C9[0], A_S - 0.3, -0.1, C9[1], A_S + 0.3, 0.1)),
-          ("box 10, roof 6, drop through hole 7", _roof)],
+          ("roof 6 and hole 7 (box 10 or east ramps)", _roof)],
     "B": [("south stair", (-19.85, 8.5, -1.25, -18.15, 10.75, 0.05)),
           ("east stair", (-15.75, 20.15, -1.25, -13.5, 21.85, 0.05)),
           ("north stair", (-21.0, 28.45, -1.25, -18.75, 30.15, 0.05)),
@@ -653,11 +646,9 @@ for name, (x0, y0), (x1, y1), z in m.sites:
     m.hazard_band(x0 + LINE_W, y0 + LINE_W, x1 - LINE_W, y1 - LINE_W, z, p["line"], width=0.3, stripe=0.22, gap=0.3)
 m.floor_text("A", (13.4, 2.6), 0.0, 2.2, PAINT["A"]["line"], up=(0, 1), stroke=0.2)
 m.floor_text("B", (-18.02, 19.2), PIT, 1.6, PAINT["B"]["line"], up=(0, 1), stroke=0.18)
-SIGN = (0.82, 0.8, 0.74)
-for letter, centre, axis, sign in (("A", (12.5, A_N + HT, 1.75), 1, 1),          # north wall, east of crouch 8
-                                   ("B", (X(292), 15.4, 1.75), 0, -1)):          # centre L block, facing the pit
-    m.wall_rect(centre, axis, sign, 1.7, 2.1, SIGN, layer=0)
-    m.wall_text(letter, centre, axis, sign, 1.6, PAINT[letter]["line"], stroke=0.2)
+NORTH_A_SIGN = (12.5, A_N + HT, 1.75)       # north wall, east of crouch 8
+m.wall_rect(NORTH_A_SIGN, 1, 1, 1.7, 2.1, (0.82, 0.8, 0.74), layer=0)
+m.wall_text("A", NORTH_A_SIGN, 1, 1, 1.6, PAINT["A"]["line"], stroke=0.2)
 
 # B stairs: alternating tread tint and a yellow nosing on every step, as on Test Map 1
 YELLOW = (0.95, 0.72, 0.05)
@@ -677,8 +668,8 @@ for fl in m.flights:
         else:                                   # east stair climbs toward +X
             m.floor_rect(bx1 - 0.08, by0 + 0.05, bx1, by1 - 0.05, top, YELLOW)
 # the walkway's open west edge and the edges of roof 6 by hole 7: drops, marked yellow
-m.floor_rect(WALK_X0, P14_TOP + 0.05, WALK_X0 + 0.1, WALK_N - 0.05, RAISED_H, YELLOW)
-m.floor_rect(WALK_X0, WALK_S + 0.05, WALK_X0 + 0.1, P15_TOP - 0.05, RAISED_H, YELLOW)
+m.floor_rect(WALK_X0, P_N + 0.05, WALK_X0 + 0.1, NORTH_LANDING - 0.05, RAISED_H, YELLOW)
+m.floor_rect(WALK_X0, SOUTH_LANDING + 0.05, WALK_X0 + 0.1, P_S - 0.05, RAISED_H, YELLOW)
 m.floor_rect(H7[0] - 0.1, H7[1], H7[0], H7[3], ROOF6_TOP, YELLOW)
 m.floor_rect(H7[2], H7[1], H7[2] + 0.1, H7[3], ROOF6_TOP, YELLOW)
 m.floor_rect(H7[0], H7[3], H7[2], H7[3] + 0.1, ROOF6_TOP, YELLOW)
@@ -699,7 +690,8 @@ for b in list(m.boxes):
     if b["category"] not in ("outer_wall", "inner_wall") or "all" in b["hide"]:
         continue
     (x0, y0, z0), (x1, y1, z1) = b["mn"], b["mx"]
-    if min(x1 - x0, y1 - y0) > 0.6 or z1 < 3.4 or b["name"].startswith(("n4_mid", "n5_mid", "n17_")):
+    if (min(x1 - x0, y1 - y0) > 0.6 or z1 < 3.4 or
+            b["name"].startswith(("n4_mid", "n5_mid", "n17_", "a_east_wall_s_north"))):
         continue
     o = 0.05
     m.visual(b["name"] + "_cap", "wall_inner", (x0 - o, y0 - o, z1), (x1 + o, y1 + o, z1 + 0.1), COPING)
@@ -739,14 +731,14 @@ m.point_light((-18.0, 18.0, 1.6), (0.3, 0.5, 1.0), 60.0, 0.5)        # site B, i
 m.point_light((16.8, -4.3, 1.5), (1.0, 0.8, 0.6), 35.0, 0.3)         # passage under hole 7: warm
 
 m.sample_spots = [
-    ("ground sunlit (A yard)", (-2.0, -5.0, 0.0), 2, 1),
+    ("ground sunlit (A yard)", (3.0, -8.0, 0.0), 2, 1),
     ("wall shade (barrack west wall, outside)", (A_W - HT, -10.0, 1.5), 0, -1),
     ("barrack 4 floor (Site A)", (13.0, 0.5, 0.0), 2, 1),
     ("site B pit floor", (-18.0, 16.0, PIT), 2, 1),
     ("passage floor under hole 7", (17.5, -4.3, 0.0), 2, 1),
     ("house floor", (0.0, -25.0, 0.0), 2, 1),
     ("roof 6 top", (10.0, -4.3, ROOF6_TOP), 2, 1),
-    ("walkway top", (26.0, -10.0, RAISED_H), 2, 1),
+    ("walkway top", (26.0, -4.3, RAISED_H), 2, 1),
 ]
 
 m.art_atlas = _trailerpark_art.attach(m)

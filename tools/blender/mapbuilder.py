@@ -480,7 +480,7 @@ def subdivide(b, f):
             s_cuts, t_cuts = hcuts, vcuts
         else:
             s_cuts, t_cuts = vcuts, hcuts
-    projection = None
+    projections = []
     if b.m.art_atlas and not f.get("obb"):
         for region in b.m.art_atlas["regions"]:
             if (axis, f["sign"]) != region["normal"] or it["name"] not in region["items"]:
@@ -490,15 +490,16 @@ def subdivide(b, f):
             if any(max(q[i] for q in p) <= a + EPS or min(q[i] for q in p) >= z - EPS
                    for i, a, z in zip(tang, lo, hi)):
                 continue
-            if projection:
-                raise RuntimeError("multiple art projections on face of " + it["name"])
-            projection = region
+            projections.append(region)
             for cuts, edge in ((s_cuts, e1), (t_cuts, e3)):
                 for i, a, z in zip(tang, lo, hi):
                     if abs(edge[i]) > EPS:
                         cuts.extend(t for edge_pos in (a, z) if EPS < (t := (edge_pos - p[0][i]) / edge[i]) < 1 - EPS)
     S = [0.0] + sorted(set(s_cuts)) + [1.0]
     T = [0.0] + sorted(set(t_cuts)) + [1.0]
+    face_uv = None
+    if b.m.art_atlas and "face_uv" in b.m.art_atlas:
+        face_uv = b.m.art_atlas["face_uv"](it["name"], f)
     tint = item_tint(b, f)
     amp = b.m.noise_amp.get(key, 0.0)
 
@@ -534,9 +535,16 @@ def subdivide(b, f):
                 mz = sum(q[2] for q in pts) / 4
                 lv = level_below(mz)
                 band = "skirt" if mz - lv < SKIRT_H else ("cap" if mz > f["top"] - CAP_H else "body")
-            if projection and all(a - EPS <= sum(q[k] for q in pts) / 4 <= z + EPS
-                                  for k, a, z in zip(tang, lo, hi)):
-                out.append((pts, lm, [(1.0, 1.0, 1.0)] * 4, projection["uv"], "art"))
+            uv = face_uv
+            if projections:
+                middle = [sum(q[k] for q in pts) / 4 for k in tang]
+                for region in projections:  # specific earlier projections take precedence
+                    lo, hi = region["bounds"]
+                    if all(a - EPS <= c <= z + EPS for c, a, z in zip(middle, lo, hi)):
+                        uv = region["uv"]
+                        break
+            if uv:
+                out.append((pts, lm, [(1.0, 1.0, 1.0)] * 4, uv, "art"))
             else:
                 out.append((pts, lm, [colour(q, band, lv) for q in pts], f.get("uvdir") or axis, key))
     return out
@@ -1302,9 +1310,7 @@ def build(m, opts):
         source_textures = os.path.join(SOURCE_DIR, "textures")
         missing = [name for name in atlas["sources"] if not os.path.isfile(os.path.join(source_textures, name))]
         if not missing:
-            pixels = atlas["pixels"](
-                lambda path: texture_pixels(os.path.join(OUT_DIR, path)),
-                lambda path: texture_pixels(os.path.join(source_textures, path)))
+            pixels = atlas["pixels"](lambda path: texture_pixels(os.path.join(source_textures, path)))
             _save_image(pixels, atlas_path, "WEBP", TEXTURE_WEBP_QUALITY)
         elif os.path.isfile(atlas_path):
             log("art atlas: source missing, reusing shipped %s" % atlas["file"])
@@ -1340,8 +1346,9 @@ def build(m, opts):
     for s in data["bombSites"]:
         log("site %s centre: %s" % (s["name"], centre([s["min"], s["max"]])))
     total = 0
+    shipped_keys = list(dict.fromkeys(b.used_surfaces + ([m.paint_surface] if paint else [])))
     files = [b.glb_path, b.json_path, b.baked_path, SKY_PATH] + \
-        [os.path.join(OUT_DIR, b.textures[k]["out"]) for k in keys]
+        [os.path.join(OUT_DIR, b.textures[k]["out"]) for k in shipped_keys]
     for p in files:
         if os.path.exists(p):
             total += os.path.getsize(p)

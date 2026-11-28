@@ -1,5 +1,7 @@
 # Trailer Park art sample
 
+This review records the approved sample at `cc4278b`. The [complete art pass review](../trailerpark-art-pass/README.md) covers the finished branch.
+
 The sample covers Service Lane along the A yard and the Pump House, the north barrack that contains Site A. Patched asphalt, gravel shoulders and worn lane stripes lead toward the timber fence. Teal lap siding, a galvanized roof and an orange `A / PUMP HOUSE` board mark the main opening. The yellow band on the adjacent one-metre box calls out the jump toward roof 6.
 
 The fence has a visible timber top at 2.08 m and a lighter windscreen above it. The original 3.5 m solid silhouette remains at the north fence. The lap siding on the barrack stops at 2.19 m below the lighter corrugated upper cladding. All sample finishes are projections onto existing faces. Site B and the other routes await approval of this sample.

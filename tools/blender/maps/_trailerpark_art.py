@@ -1,10 +1,12 @@
-"""Projected albedo artwork for the Service Lane / Pump House sample.
+"""Projected albedo artwork for Trailer Park.
 
 The rectangles follow existing faces. All image work stays in the map build,
 using Blender's NumPy and the same WebP writer as the shared surface textures.
 """
 
-SIZE = (2048, 1024)
+from maps import _trailerpark_finishes as finishes
+
+SIZE = (2048, 2048)
 GUTTER = 8
 ASPHALT = "asphalt_floor_diff_1k.jpg"
 GRAVEL = "gravel_concrete_04_diff_1k.jpg"
@@ -15,18 +17,27 @@ SLOTS = {
     "fence": (1024, 640, 1024, 256),
     "jamb": (1024, 896, 128, 128),
     "crate": (1152, 896, 256, 128),
+    **{("route_" + name): size for name, size in finishes.SLOTS.items()},
 }
 
 FONT = {
-    "A": (14,17,17,31,17,17,17), "C": (14,17,16,16,16,17,14),
-    "E": (31,16,16,30,16,16,31), "H": (17,17,17,31,17,17,17),
+    "A": (14,17,17,31,17,17,17), "B": (30,17,17,30,17,17,30), "C": (14,17,16,16,16,17,14),
+    "D": (30,17,17,17,17,17,30), "E": (31,16,16,30,16,16,31), "F": (31,16,16,30,16,16,16),
+    "H": (17,17,17,31,17,17,17), "K": (17,18,20,24,20,18,17),
     "I": (14,4,4,4,4,4,14), "L": (16,16,16,16,16,16,31),
     "M": (17,27,21,21,17,17,17), "N": (17,25,21,19,17,17,17),
     "O": (14,17,17,17,17,17,14), "P": (30,17,17,30,16,16,16),
     "R": (30,17,17,30,20,18,17), "S": (15,16,16,14,1,1,30),
-    "U": (17,17,17,17,17,17,14), "V": (17,17,17,17,17,10,4),
+    "T": (31,4,4,4,4,4,4), "U": (17,17,17,17,17,17,14), "V": (17,17,17,17,17,10,4),
+    "W": (17,17,17,21,21,27,17),
     " ": (0,0,0,0,0,0,0),
 }
+
+
+def atlas_uv(slot, u, v):
+    x, y, w, h = SLOTS[slot]
+    return ((x + GUTTER + 0.5 + u * (w - 2 * GUTTER - 1)) / SIZE[0],
+            (y + GUTTER + 0.5 + v * (h - 2 * GUTTER - 1)) / SIZE[1])
 
 
 def attach(m):
@@ -34,7 +45,6 @@ def attach(m):
     specs = []
 
     def add(slot, items, normal, bounds, flip=False):
-        px, py, w, h = SLOTS[slot]
         axes = [i for i in range(3) if i != normal[0]]
         lo, hi = bounds
 
@@ -42,13 +52,18 @@ def attach(m):
             u, v = [(point[i] - a) / (b - a) for i, a, b in zip(axes, lo, hi)]
             if flip:
                 u = 1 - u
-            return ((px + GUTTER + 0.5 + u * (w - 2 * GUTTER - 1)) / SIZE[0],
-                    (py + GUTTER + 0.5 + v * (h - 2 * GUTTER - 1)) / SIZE[1])
+            return atlas_uv(slot, u, v)
 
-        specs.append(dict(slot=slot, items=set(items), normal=normal, bounds=bounds, uv=uv, flip=flip))
+        specs.append(dict(slot=slot, items=set(items), normal=normal, bounds=bounds,
+                          uv=uv if slot else None, flip=flip))
 
     ground = [n for n in boxes if n.startswith("ground_") and boxes[n]["mx"][2] == 0.0]
     add("yard", ground, (2, 1), ((-13.0, -15.035), (5.475, 6.175)))
+    # Keep the high-resolution tiling concrete inside rooms and the drain bed.
+    for bounds in (((5.6, -14.42), (22.26, 5.88)), ((-10.72, -27.09), (-1.26, -19.25)),
+                   ((-1.26, -27.09), (11.96, -23.1))):
+        add(None, ground, (2, 1), bounds)
+    add("route_land", ground, (2, 1), ((-34.0, -34.0), (34.0, 34.0)))
     add("west", ["a_west_wall_n", "a_west_wall_mid"], (0, -1),
         ((boxes["a_west_wall_mid"]["mn"][1], 0), (boxes["a_west_wall_n"]["mx"][1], 3.5)), flip=True)
     for slot, item, normal in (("roof", "n4_roof", (2, 1)),
@@ -59,8 +74,12 @@ def attach(m):
         b = boxes[item]
         tangents = [i for i in range(3) if i != normal[0]]
         add(slot, [item], normal, tuple(tuple(b[key][i] for i in tangents) for key in ("mn", "mx")))
-    return dict(file="tex_trailerpark_sample.webp", sources=(ASPHALT, GRAVEL), regions=specs,
-                pixels=lambda shipped, source: atlas_pixels(specs, shipped, source))
+    def route_uv(slot, u, v):
+        return atlas_uv("route_" + slot, u, v)
+
+    return dict(file="tex_trailerpark.webp", sources=(ASPHALT, GRAVEL), regions=specs,
+                face_uv=lambda name, face: finishes.face_uv(name, face, route_uv),
+                pixels=lambda source: atlas_pixels(specs, source))
 
 
 def rect(x, y, x0, y0, x1, y1):
@@ -93,11 +112,9 @@ def repeat(image, x, y, period):
     return image[(np.floor(y / period * h).astype(int) % h), (np.floor(x / period * w).astype(int) % w)]
 
 
-def yard(x, y, grain, shipped, source):
+def yard(x, y, grain, asphalt_image, gravel_image):
     import numpy as np
-    asphalt_image = source(ASPHALT)
-    gravel_image = source(GRAVEL)
-    concrete = repeat(shipped("tex_floor.webp"), x, y, 2.5)
+    surrounding = finishes.land(x, y, grain, asphalt_image, gravel_image, mix, repeat)
     asphalt = repeat(asphalt_image, x, y, 3.0) * 0.66 + (0.13, 0.128, 0.121)
     gravel = repeat(gravel_image, x + 0.82, y, 2.2) * 0.73 + (0.18, 0.147, 0.10)
     centre = -3.55 + 0.7 * np.sin(y * 0.23) + 0.065 * (y + 14)
@@ -114,10 +131,10 @@ def yard(x, y, grain, shipped, source):
     for edge in (-1.88, 1.88):
         stripe = (abs(x - centre - edge) < 0.047) & ((y + 12.7) % 3.1 < 1.42) & (grain > -0.028)
         ground = mix(ground, np.array((0.62, 0.55, 0.29)), stripe * (0.55 + 4 * grain))
-    # Gravel feathers back into the inherited greybox floor at the sample boundary.
+    # Feather the approved yard back into the surrounding gravel.
     border = np.minimum(np.minimum(x + 13, 5.475 - x), np.minimum(y + 15.035, 6.175 - y))
     edge = np.clip(border / (1.45 + 0.40 * np.sin(x * 1.8 + y)), 0, 1)
-    return mix(concrete, ground + grain[..., None] * 0.36, edge * edge * (3 - 2 * edge))
+    return mix(surrounding, ground + grain[..., None] * 0.36, edge * edge * (3 - 2 * edge))
 
 
 def west(u, z, grain):
@@ -200,22 +217,38 @@ def crate(x, z, grain):
     return rgb
 
 
-def atlas_pixels(specs, shipped, source):
+def atlas_pixels(specs, source):
     import numpy as np
     functions = {"west": west, "roof": roof, "fence": fence, "jamb": jamb, "crate": crate}
     atlas = np.full((SIZE[1], SIZE[0], 3), 0.45)
     rng = np.random.default_rng(4509)
+    asphalt_image, gravel_image = source(ASPHALT), source(GRAVEL)
     done = set()
+
+    def insert(slot, coords, render):
+        px, py, w, h = SLOTS[slot]
+        x0, z0, x1, z1 = coords
+        x, z = np.meshgrid(np.linspace(x0, x1, w - 2 * GUTTER), np.linspace(z0, z1, h - 2 * GUTTER))
+        grain = np.clip(rng.normal(0, 0.018, x.shape), -0.050, 0.050)
+        pixels = render(x, z, grain)
+        atlas[py:py + h, px:px + w] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
+
     for spec in specs:
         slot = spec["slot"]
-        if slot in done:
+        if not slot or slot in done:
             continue
         done.add(slot)
-        px, py, w, h = SLOTS[slot]
         (x0, z0), (x1, z1) = spec["bounds"]
-        u = np.linspace(x1, x0, w - 2 * GUTTER) if spec["flip"] else np.linspace(x0, x1, w - 2 * GUTTER)
-        x, z = np.meshgrid(u, np.linspace(z0, z1, h - 2 * GUTTER))
-        grain = np.clip(rng.normal(0, 0.020, x.shape), -0.055, 0.055)
-        pixels = yard(x, z, grain, shipped, source) if slot == "yard" else functions[slot](-x if spec["flip"] else x, z, grain)
-        atlas[py:py + h, px:px + w] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
+        if spec["flip"]:
+            x0, x1 = -x1, -x0
+        if slot == "yard":
+            render = lambda x, z, grain: yard(x, z, grain, asphalt_image, gravel_image)
+        elif slot == "route_land":
+            render = lambda x, z, grain: finishes.land(x, z, grain, asphalt_image, gravel_image, mix, repeat)
+        else:
+            render = functions[slot]
+        insert(slot, (x0, z0, x1, z1), render)
+    for name in finishes.FINISHES:
+        insert("route_" + name, (0, 0, 1, 1),
+               lambda x, z, grain: finishes.appearance(name, x, z, grain, paint, rect, mix, letter))
     return atlas

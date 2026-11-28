@@ -24,9 +24,11 @@ const P = {
     under7: [17.5, 0, 4.3] as Vec3,        // the passage floor under hole 7
     byBox10: [2.4, 0, 4.55] as Vec3,       // on the ground west of box 10
     roofWest: [7.5, 2.0, 4.3] as Vec3,     // on roof 6 above block 6
-    belowP14: [23.5, 0, -1.4] as Vec3,     // the ground corridor north of plank 14
-    belowP15: [23.5, 0, 9.9] as Vec3,      // the ground corridor south of plank 15
-    walkway: [26.3, 1.2, 4.3] as Vec3,     // on walkway 13 between the planks
+    belowP14: [25.5, 0, -7.5] as Vec3,     // clear ground north of ramp 14
+    belowP15: [25.5, 0, 14.6] as Vec3,     // clear ground south of ramp 15
+    topP14: [25.5, 2.0, -1.8] as Vec3,
+    topP15: [25.5, 2.0, 8.9] as Vec3,
+    holeEast: [19.9, 2.0, 4.3] as Vec3,    // level landing on the east side of hole 7
 };
 
 function route(from: Vec3, to: Vec3): number[] {
@@ -126,15 +128,21 @@ describe('Trailer Park: hole 7, box 10 and the planks', () => {
         const path = route(P.byBox10, P.roofWest);
         expect(kinds(path).filter(k => k === NAV_JUMP).length).toBeGreaterThanOrEqual(2);
         expect(near(follow(path, { crouch: true }), P.roofWest)).toBe(true);
+        const across = route(P.roofWest, P.roof6);
+        expect(across.every(n => Math.abs(NAV.y[n] - 2.0) < 0.01)).toBe(true);
+        expect(near(follow(across, { crouch: false }), P.roof6)).toBe(true);
     });
 
-    for (const [name, below] of [['14', P.belowP14], ['15', P.belowP15]] as const) {
-        it(`walks up plank ${name} onto walkway 13 and back down`, () => {
-            const path = route(below, P.walkway);
-            expect(kinds(path)).not.toContain(NAV_JUMP);
-            expect(near(follow(path, { crouch: true }), P.walkway)).toBe(true);
-            const down = route(P.walkway, below);
-            expect(near(follow(down, { crouch: true }), below)).toBe(true);
+    for (const [name, below, top] of [['14', P.belowP14, P.topP14], ['15', P.belowP15, P.topP15]] as const) {
+        it(`walks up ramp ${name} and across a level landing to hole 7`, () => {
+            const ascent = route(below, top);
+            expect(kinds(ascent)).not.toContain(NAV_JUMP);
+            expect(ascent.some(n => NAV.x[n] > 24.6 && NAV.y[n] > 0.2 && NAV.y[n] < 1.8)).toBe(true);
+            expect(near(follow(ascent, { crouch: false }), top)).toBe(true);
+            const across = route(top, P.holeEast);
+            expect(across.every(n => Math.abs(NAV.y[n] - 2.0) < 0.01)).toBe(true);
+            expect(near(follow(across, { crouch: false }), P.holeEast)).toBe(true);
+            expect(near(follow(route(top, below), { crouch: false }), below)).toBe(true);
         });
     }
 });
