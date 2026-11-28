@@ -10,7 +10,7 @@ The owner has no game development experience and expects the game to have every 
 - **Model per package:** Opus 5.5 for anything that touches shared simulation, the binary wire format, server combat rules, netcode, or heavy art pipelines. Sonnet 5.5 for menus, HUD panels, JSON-only server messages, tooling and documentation. Each package below names its model.
 - **A brief must stand alone.** The build session has not seen any conversation. Give it: what exists (name the files), what is decided, where each change goes, what must not change, and what "done" means. Tell it which other package is running in parallel and which files that one owns.
 - **Review before merge, every time.** Read the diff of `shared/`, `server/src/game.ts`, `shared/protocol.ts` and the prediction loop in `client/src/main.ts` line by line. Run `npm test` and `npm run typecheck` yourself in the worktree. Check `git merge-tree --write-tree --name-only main <branch>` for conflicts. Look at the screenshots the build saved under `docs/review/`. Do not accept a build's own claims as verification; say in the report to the owner what you checked and what you did not.
-- **Merge only when the owner says so**, with `git merge --no-ff`, then run the tests on `main`, then push if the owner said to push.
+- **Merge only when the owner says so**, with `git merge --no-ff`, then run the tests on `main`, then push if the owner said to push. A push to `main` publishes the site and, once the server auto-deploy is set up (`DEPLOY.md`, "Automatic server updates"), restarts the game server: push when no one is mid-match if you can, and check that **Deploy game server** turns green.
 - **Two packages in one wave may run at the same time.** Merge the Opus (simulation) branch first; the other branch then merges `main` into itself, resolves conflicts with the simulation side winning for anything predicted or binary, and is reviewed again.
 - **Protocol version:** each package that changes any message bumps `PROTOCOL_VERSION` by one. When two run in parallel, assign the numbers in the briefs (the one merging first gets the lower number).
 - **Do not ask a build to play full-length matches repeatedly.** One real match to the result card is 24 minutes. Ask for one where it matters, and short scripted checks otherwise.
@@ -277,6 +277,7 @@ Needs a server that is always on with a persistent disk.
 1. Friends test: the tunnel and the Cloudflare project are set up and were checked working on 2026-11-15 (`HANDOFF.md`, Hosting). Still to do: the owner plays it himself, checks the ping shown in settings, invites friends, and collects what feels wrong. Add a card for Stillblade on the `play.orcavalley.com` home page.
 2. Always-on: rent the VPS, point `stillblade-server.orcavalley.com` at it as a DNS-only record, and run the Compose stack. The Docker and Caddy setup has never been run; expect to fix something on the first try.
 3. Check the Low graphics tier on a laptop without a dedicated GPU once package G is in.
+4. Automatic server updates (built 2026-11-28 on `claude/laughing-lehmann-018b38`, waiting for review): do the one-time setup in `DEPLOY.md`, "Automatic server updates" (the Docker permission fix, a deploy key, four GitHub secrets), then run **Deploy game server** once by hand after the merge. It has never run against the real server.
 
 ---
 
