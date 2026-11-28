@@ -52,6 +52,9 @@ SKY_NAME = "sky.jpg"
 SKY_PATH = os.path.join(OUT_DIR, SKY_NAME)
 HDRI_PATH = os.path.join(SOURCE_DIR, "hdri", "kloofendal_48d_partly_cloudy_puresky_2k.hdr")
 
+# Map ids in release order: the order of the client's map menu (index.json). Add each new map to the END.
+MAP_ORDER = ["greybox", "warehouse", "trailerpark", "drycreek"]
+
 TEXTURE_SIZE = 1024
 TEXTURE_WEBP_QUALITY = 82
 PAINT_TINT = 2.0             # paint decals: floor texture x COLOR_0 x 2 (COLOR_0 is <= 1)
@@ -1286,7 +1289,8 @@ def write_json(b, baked, with_paint):
 
 
 def write_index():
-    """client/public/maps/index.json: every map JSON in the folder, for the client's map menu."""
+    """client/public/maps/index.json: every map JSON in the folder, for the client's map menu,
+    in MAP_ORDER (ids not listed there follow, alphabetically)."""
     maps = []
     for fn in sorted(os.listdir(OUT_DIR)):
         if not fn.endswith(".json") or fn == "index.json":
@@ -1298,6 +1302,8 @@ def write_index():
             continue
         if isinstance(d, dict) and "boxes" in d and "name" in d:
             maps.append({"id": d["name"], "name": d.get("displayName", d["name"])})
+    # Stable sort: maps missing from MAP_ORDER tie after the listed ones and stay in file-name order.
+    maps.sort(key=lambda m: MAP_ORDER.index(m["id"]) if m["id"] in MAP_ORDER else len(MAP_ORDER))
     path = os.path.join(OUT_DIR, "index.json")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump({"maps": maps}, f, indent=2)
