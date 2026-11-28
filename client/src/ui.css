@@ -76,8 +76,8 @@
 #howto dd { margin: 2px 0 0; color: #c3cbd1; line-height: 1.4; }
 
 /* loading and errors */
-#loading-screen .bar { width: 320px; height: 4px; background: rgba(255,255,255,.12); margin-top: 18px; overflow: hidden; }
-#loading-screen .bar i { display: block; width: 40%; height: 100%; background: var(--bone); animation: slide 1.1s ease-in-out infinite; }
+#loading-screen .bar, #error-screen .bar { width: 320px; height: 4px; background: rgba(255,255,255,.12); margin-top: 18px; overflow: hidden; }
+#loading-screen .bar i, #error-screen .bar i { display: block; width: 40%; height: 100%; background: var(--bone); animation: slide 1.1s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 /* the loading screen with real progress (loading-ui.ts): one bar, what is loading now, the steps */
 #loading-screen.over { z-index: 4; }
@@ -110,6 +110,9 @@
 #ui #menu-screen:not(.open) ~ #load-prep { display: none !important; }
 #error-screen .card { max-width: 460px; border-left-color: var(--warn); }
 #error-screen p { margin: 10px 0 18px; line-height: 1.45; color: #d1d7dc; }
+/* a server restart is expected, not a fault: no warning colour */
+#error-screen .card.calm { border-left-color: var(--bone); }
+#error-screen .bar { width: auto; margin: 0 0 18px; }
 
 /* lobby */
 #lobby-screen .card { width: min(760px, calc(100vw - 32px)); }
@@ -268,7 +271,7 @@ body.no-stats #hud, body.no-stats #sb-info .ping { display: none; }
 @media (max-width: 900px) { #ui .settings .bind-grid { grid-template-columns: 1fr; } #ui .settings .bindbar { flex-direction: column; align-items: stretch; } }
 @media (max-width: 760px) { #lobby-screen .teams { grid-template-columns: 1fr; } #lobby-screen .optgrid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { #room-list .room { grid-template-columns: 1fr 1fr 64px; } #room-list .room.cols { display: none; } #ui .optgrid { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { #menu-screen .rings i, #loading-screen .bar i, #loading-screen .steps li .mark::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #menu-screen .rings i, #loading-screen .bar i, #error-screen .bar i,#loading-screen .steps li .mark::before { animation: none; } }
 
 .frame-capture { position: fixed; z-index: 12; top: 8px; right: 12px; display: flex; align-items: center; gap: 8px;
     max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: end; padding: 8px; color: #e8eaed; background: #14191f;

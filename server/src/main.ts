@@ -6,6 +6,7 @@ import { TICK_RATE } from '../../shared/constants';
 import { DEFAULT_PORT, PROTOCOL_VERSION, decodeClient, encodeServer, type Team } from '../../shared/protocol';
 import { parseRoomOptions } from '../../shared/room-options';
 import { cleanSight } from '../../shared/weapons';
+import { handleHealthRequest } from './health-http';
 import { defaultMapId, loadMaps } from './maps';
 import { handleReportRequest } from './report-http';
 import { handleRoomsRequest } from './rooms-http';
@@ -66,11 +67,8 @@ let ticks = 0;
 
 // Plain HTTP on the same port for uptime checks and load balancers.
 const http = createServer((req, res) => {
-    if (req.method === 'GET' && req.url === '/health') {
-        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(JSON.stringify({ ok: true, protocol: PROTOCOL_VERSION, commit: commit || null, persistence: data.healthy ? 'ok' : 'degraded', rooms: rooms.rooms.size, players: rooms.playerCount() }));
-        return;
-    }
+    const health = () => ({ ok: true, protocol: PROTOCOL_VERSION, commit: commit || null, persistence: data.healthy ? 'ok' : 'degraded', rooms: rooms.rooms.size, players: rooms.playerCount() });
+    if (handleHealthRequest(req, res, { health, allowedOrigins })) return;
     if (handleReportRequest(req, res, { reports, allowedOrigins, clientIp })) return;
     if (handleRoomsRequest(req, res, { list: () => roomList.get(rooms.rooms), allowedOrigins })) return;
     res.writeHead(404).end();

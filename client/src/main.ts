@@ -18,7 +18,7 @@ import {
     CARRY_DROPPED, CARRY_NONE, CARRY_PICKED, copyCarry, createCarry, resetCarry, restingPoint, sameCarry, stepCarry
 } from '@shared/bomb';
 import {
-    DEFAULT_PORT, type BombMsg, type NetCmd, type RosterEntry, type RoundMsg, type SelfSnap, type ShotEvent, type SlashEvent,
+    DEFAULT_PORT, PROTOCOL_VERSION, type BombMsg, type NetCmd, type RosterEntry, type RoundMsg, type SelfSnap, type ShotEvent, type SlashEvent,
     type SoundEvent
 } from '@shared/protocol';
 import { DEFAULT_MAP, isMapId, type MapListEntry } from '@shared/maps';
@@ -40,6 +40,9 @@ import { Net } from './net';
 import { frameCapturePanel } from './frame-capture';
 import { isTouchOnly, showPhoneNotice } from './phone';
 import { reporter } from './report';
+import {
+    RESTART_KEY, checkHealth, closeAction, healthUrl, parseRestartChoice, restartChoice, roomEndedScreen, waitOutRestart
+} from './restart';
 import { createPresenter } from './presenter';
 import { mapFiles } from 'virtual:asset-sizes';
 import { fetchTracked, loadAssetTracked, sizeOf } from './fetch-progress';
@@ -391,6 +394,11 @@ async function start(): Promise<void> {
     const auto = params.has('auto');
     let net!: Net;
     let retryNow: (() => void) | null = null;
+    /** Leaves for the menu, forgetting any room a reload was going to resume or offer. */
+    const toMenu = (): void => {
+        try { sessionStorage.removeItem('sb-rejoin'); sessionStorage.removeItem(RESTART_KEY); } catch { /* fine */ }
+        location.assign(location.pathname);
+    };
     /** Names by player id, for the death recap, spectating and kill feed. */
     const rosterNames = new Map<number, string>();
 
@@ -402,7 +410,7 @@ async function start(): Promise<void> {
         chat: (text, team) => net?.sendMsg({ type: 'chat', team, text }),
         leave: () => { try { sessionStorage.removeItem('sb-rejoin'); } catch { /* fine */ } net?.close(); location.assign(location.pathname); },
         retry: () => retryNow?.(),
-        backToMenu: () => { try { sessionStorage.removeItem('sb-rejoin'); } catch { /* fine */ } location.assign(location.pathname); },
+        backToMenu: () => toMenu(),
         lock: () => { audio.unlock(); input.lock(); },
         unlock: () => document.exitPointerLock(),
         isLocked: () => input.locked,
@@ -426,8 +434,19 @@ async function start(): Promise<void> {
     let choice: JoinChoice;
     let rejoin: JoinChoice | null = null;
     try { rejoin = JSON.parse(sessionStorage.getItem('sb-rejoin') ?? 'null') as JoinChoice | null; } catch { /* none */ }
+    // Reloaded after a server restart: say that the room ended, and offer a new one before anything connects.
+    let ended: JoinChoice | null = null;
+    try {
+        ended = parseRestartChoice(sessionStorage.getItem(RESTART_KEY));
+        sessionStorage.removeItem(RESTART_KEY);
+    } catch { /* none */ }
     // ?auto=1 also takes the creation options from the page address (public=1&max=4&rounds=3&suppressed=1) and quick=1.
-    if (auto) {
+    if (ended) {
+        const again = ended;
+        const s = roomEndedScreen(again);
+        choice = await new Promise<JoinChoice>(resolve => ui.showServerScreen(s.title, s.message,
+            [{ label: s.button, run: () => resolve(again) }, { label: 'Back to menu', run: toMenu }]));
+    } else if (auto) {
         choice = { name: params.get('name') ?? saved, room: params.get('room') ?? '', map: params.get('map') ?? '', options: parseRoomOptions(params), quick: params.get('quick') === '1' };
         if (params.get('practice') === '1') choice.practice = params.get('side') === 'ghosts' ? 'ghosts' : 'defenders';
     }
@@ -468,8 +487,6 @@ async function start(): Promise<void> {
     // follows all of it (loading.ts): connecting, the graphics check, the map, its lighting, and the models and sounds
     // that started downloading when the page opened. A refused join shows why, with a button to try again.
     const joinScreen = loads.screen(JOIN_STEPS);
-    /** The join's "Back to menu" (a failed map download, given up). */
-    const toMenu = (): void => { try { sessionStorage.removeItem('sb-rejoin'); } catch { /* fine */ } location.assign(location.pathname); };
     /** Play now: start while only optional steps (models, sounds) are still slow; they finish in the background. */
     let playNow: () => void = () => { /* set while waiting */ };
     const joinActions: LoadActions = {
@@ -511,6 +528,39 @@ async function start(): Promise<void> {
     let mapData: MapData;
     let mapId = welcome.map;
     const roomCode = welcome.room || choice.room || 'public';
+    /** The room's options as they are now (the creator may change them): a restart offers a new room with them. */
+    let roomOptions = welcome.options;
+    /** The server is restarting: this room is gone, and nothing else may take over the screen or reload the page. */
+    let restarting = false;
+    const serverRestart = (): void => {
+        restarting = true;
+        stopJoinPoll();
+        loads.holding = false;
+        try { sessionStorage.removeItem('sb-rejoin'); sessionStorage.removeItem('sb-rejoin-tried'); } catch { /* fine */ }
+        ui.endGame();
+        const next = restartChoice(choice, roomCode, mapId, roomOptions);
+        const what = next.practice ? 'your practice range has ended' : 'your room has ended';
+        const url = healthUrl(serverBase);
+        void waitOutRestart({
+            check: () => checkHealth(url, PROTOCOL_VERSION),
+            clock: { now: () => performance.now(), sleep: ms => new Promise(resolve => setTimeout(resolve, ms)) },
+            showWaiting: back => ui.showServerScreen('Server is updating',
+                `The game server is restarting to install an update, so ${what}. This page reloads by itself as soon as the server is back.`,
+                [{ label: 'Back to menu', run: back }], true),
+            showTimedOut: (keepWaiting, back) => ui.showServerScreen('The server is not back yet',
+                `The game server restarted, so ${what}, and it has not answered since. Keep waiting, or go back to the menu and try again later.`,
+                [{ label: 'Keep waiting', run: keepWaiting }, { label: 'Back to menu', run: back }]),
+            showUpdateRequired: () => {
+                const f = explainFailure('Game update required');
+                ui.showError(f.title, f.message, false, true);
+            },
+            remember: () => { try { sessionStorage.setItem(RESTART_KEY, JSON.stringify(next)); } catch { /* the menu instead */ } },
+            reload: () => location.reload(),
+            toMenu
+        });
+    };
+    // A restart while the map is still loading is caught too; the game's own handler replaces this one below.
+    net.onClose = code => { if (closeAction(code, false) === 'restart') serverRestart(); };
     defineMapSteps(welcome.mapName);
     loadView = ui.showProgress(welcome.mapName, welcome.practice ? 'Practice range' : `Room ${roomCode}`, joinActions);
     refreshLoad();
@@ -519,6 +569,7 @@ async function start(): Promise<void> {
         mapData = loaded.data;
     } catch (err) {
         console.error(err);
+        if (restarting) return;
         stopJoinPoll();
         loads.holding = false;
         ui.showError('Could not load the map', `${welcome.mapName} failed to download. Check your connection and try again.`, false);
@@ -534,6 +585,7 @@ async function start(): Promise<void> {
     // Show the full bar for a moment, then the game.
     refreshLoad();
     await new Promise(resolve => setTimeout(resolve, 150));
+    if (restarting) return;
     stopJoinPoll();
     // Anything still failing now is given up (its stand-in stays); nobody is left to answer.
     loads.holding = false;
@@ -550,17 +602,20 @@ async function start(): Promise<void> {
     };
     lookLoaded(loaded);
     tierListeners.push(t => { loaded.look?.setTier(t); presenter.setTier(t); });
-    // A dropped connection gets one automatic reconnect to the same room, then asks.
+    // A server restart waits for the new server (restart.ts). Any other drop gets one automatic reconnect to the same
+    // room, then asks.
     net.onClose = (code, reason) => {
         console.warn(`connection closed: ${code} ${reason}`);
-        if (code === 4001) { // removed by a vote or by the room's creator: no reconnecting
+        let tried = false;
+        try { tried = sessionStorage.getItem('sb-rejoin-tried') === '1'; } catch { /* treat as untried */ }
+        const action = closeAction(code, tried);
+        if (action === 'restart') { serverRestart(); return; }
+        if (action === 'removed') { // removed by a vote or by the room's creator: no reconnecting
             try { sessionStorage.removeItem('sb-rejoin'); } catch { /* fine */ }
             ui.showError('Removed from the room', reason || 'You were removed from this room. You cannot rejoin it for 10 minutes.', false);
             return;
         }
-        let tried = false;
-        try { tried = sessionStorage.getItem('sb-rejoin-tried') === '1'; } catch { /* treat as untried */ }
-        if (tried) {
+        if (action === 'lost') {
             ui.showError('Connection lost', 'The connection to the server ended and reconnecting did not work.');
             retryNow = () => { location.reload(); };
             return;
@@ -692,6 +747,7 @@ async function start(): Promise<void> {
      * map is in. Falls back to rejoining the room (which welcomes us onto the new map) if the download fails.
      */
     const swapMap = async (id: string, name: string): Promise<void> => {
+        if (restarting) return; // a map message held from before the connection closed
         alive = false;
         pending.length = 0;
         ui.setMapStatus(`Downloading ${name}…`);
@@ -723,6 +779,7 @@ async function start(): Promise<void> {
         } catch (err) {
             console.error(err);
             closeSwap();
+            if (restarting) return; // no reload while waiting for the new server
             try { sessionStorage.setItem('sb-rejoin', JSON.stringify({ ...choice, room: roomCode, quick: false, map: id })); } catch { /* nothing to resume from */ }
             location.reload();
         }
@@ -918,6 +975,7 @@ async function start(): Promise<void> {
             }
         },
         options(o): void {
+            roomOptions = o;
             suppressed = o.suppressed;
             match.roundsToWin = o.roundsToWin;
             presenter.setSuppressed(o.suppressed);
@@ -1113,6 +1171,8 @@ async function start(): Promise<void> {
     };
 
     app.on('update', (dt: number) => {
+        // The room ended with a server restart: nothing more to simulate, draw or sound.
+        if (restarting) return;
         // A panel, the pause menu or the chat box owns the keyboard and mouse: no weapon keys, buttons or wheel reach the game.
         if (ui.cursorNeeded !== input.suspended) { input.suspended = ui.cursorNeeded; if (input.suspended) input.releaseAll(); }
         // Fixed-rate simulation, rendered with interpolation so motion is smooth at any frame rate.
