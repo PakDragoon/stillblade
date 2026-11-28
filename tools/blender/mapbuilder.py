@@ -240,8 +240,24 @@ def collect_faces(b):
     box_solids = [s for s in solids if s is not far]
     map_mn = [min(s[0][i] for s in box_solids) for i in range(3)]
     map_mx = [max(s[1][i] for s in box_solids) for i in range(3)]
+    far = ((1e9, 1e9, 1e9), (1e9, 1e9, 1e9))        # oriented boxes take no part in hiding faces
+    solids = [far if it.get("obb") else (it["mn"], it["mx"]) for it in b.items]
+    if any(it.get("obb") for it in b.items):
+        real = [i for i, it in enumerate(b.items) if not it.get("obb")]
+        grid = mapkit.Grid2D([solids[i] for i in real], 2.0)
+        grid.buckets = {k: [real[j] for j in v] for k, v in grid.buckets.items()}
+    else:
+        grid = mapkit.Grid2D(solids, 2.0)
+    box_solids = [s for s in solids if s is not far]
+    map_mn = [min(s[0][i] for s in box_solids) for i in range(3)]
+    map_mx = [max(s[1][i] for s in box_solids) for i in range(3)]
     faces, hidden = [], 0
     for idx, it in enumerate(b.items):
+        if it.get("obb"):
+            fs, hd = obb_faces(it, idx)
+            faces.extend(fs)
+            hidden += hd
+            continue
         if it.get("obb"):
             fs, hd = obb_faces(it, idx)
             faces.extend(fs)
@@ -265,8 +281,8 @@ def face_density(it, pts, axis, sign):
     lo = min(p[2] for p in pts)
     level = max([lv for lv in it["levels"] if lv <= lo + 0.05] or [min(it["levels"])])
     if (axis == 2 and sign < 0) or lo - level > FAR_FACE_HEIGHT:
-        return FAR_FACE_DENSITY
-    return 1.0
+        return FAR_FACE_DENSITY * it.get("lm", 1.0)
+    return it.get("lm", 1.0)
 
 
 def dist(a, b):
@@ -361,6 +377,8 @@ def pack_lightmap(faces, size):
 
 def world_uv(p, axis):
     x, y, z = p
+    if isinstance(axis, tuple):         # a turned face: along its horizontal direction, and up
+        return (x * axis[0] + y * axis[1], z)
     if isinstance(axis, tuple):         # a turned face: along its horizontal direction, and up
         return (x * axis[0] + y * axis[1], z)
     return {2: (x, y), 1: (x, z), 0: (y, z)}[axis]
@@ -658,6 +676,8 @@ def build_scene(b, atlas_size, albedos):
 def faces_on_plane(faces, axis, sign, c):
     return [f for f in faces if f["axis"] == axis and f["sign"] == sign and abs(f["pts"][0][axis] - c) < 1e-4
             and not f.get("obb")]
+    return [f for f in faces if f["axis"] == axis and f["sign"] == sign and abs(f["pts"][0][axis] - c) < 1e-4
+            and not f.get("obb")]
 
 
 def decal_polys(faces, d):
@@ -812,7 +832,7 @@ def setup_lighting(b, samples):
     sun.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler()   # lamp shines along its -Z
     scene.collection.objects.link(sun)
     log("sun lamp: strength %.3f colour %s (from HDRI, x%.2f, warmth %s)"
-        % (peak, [round(c / peak, 3) for c in sun_rgb], m.sun_scale, SUN_WARMTH))
+        % (peak, [round(c / peak, 3) for c in sun_rgb], m.sun_scale, getattr(m, "sun_warmth", None) or SUN_WARMTH))
 
     for i, L in enumerate(m.lights):
         lamp = bpy.data.lights.new("lamp_%d" % i, L["type"])
@@ -855,7 +875,8 @@ def hdri_solid_angles(h, w):
 def load_hdri_split(m):
     """Split the HDRI into a sun-less sky (float image for the world) and a sun lamp colour.
     Radiance above HDRI_SUN_CLAMP is removed; its integrated irradiance E (W/m^2, the unit of a
-    Cycles sun's strength) becomes the lamp: S = E * sun_scale * SUN_WARMTH."""
+    Cycles sun's strength) becomes the lamp: S = E * sun_scale * SUN_WARMTH. A map may set its own
+    `sun_warmth` and `sky_fill_tint` (the sun's direction is shared with client/src/lighting.ts and stays)."""
     import numpy as np
     if not os.path.exists(HDRI_PATH):
         raise RuntimeError("bake needs the source HDRI %s (see CREDITS.md); run with --no-bake "
@@ -875,8 +896,10 @@ def load_hdri_split(m):
     scale = np.maximum(1.0, lum / HDRI_SUN_CLAMP)[..., None]
     sky = px / scale
     removed = ((px - sky) * hdri_solid_angles(h, w)[..., None]).reshape(-1, 3).sum(axis=0)
-    sun_rgb = [float(removed[i]) * m.sun_scale * SUN_WARMTH[i] for i in range(3)]
-    sky = sky * m.sky_scale * np.array(SKY_FILL_TINT, dtype=np.float32)
+    warmth = getattr(m, "sun_warmth", None) or SUN_WARMTH
+    fill = getattr(m, "sky_fill_tint", None) or SKY_FILL_TINT
+    sun_rgb = [float(removed[i]) * m.sun_scale * warmth[i] for i in range(3)]
+    sky = sky * m.sky_scale * np.array(fill, dtype=np.float32)
     img = bpy.data.images.new("hdri_sky", w, h, alpha=True, float_buffer=True)
     rgba = np.concatenate([sky, np.ones((h, w, 1), dtype=np.float32)], axis=2)
     img.pixels.foreach_set(rgba.ravel())
@@ -886,6 +909,7 @@ def load_hdri_split(m):
 
 def find_face(faces, point, axis, sign):
     for f in faces:
+        if f["axis"] == axis and f["sign"] == sign and not f.get("obb") and face_st(f, point) is not None:
         if f["axis"] == axis and f["sign"] == sign and not f.get("obb") and face_st(f, point) is not None:
             return f
     return None

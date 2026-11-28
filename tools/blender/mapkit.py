@@ -30,6 +30,14 @@ HULL_H_CROUCHED = 1.2
 EYE = 1.62
 STEP_HEIGHT = 0.35
 JUMP_REACH = 1.1          # tallest ledge a standing jump lands on (apex ~1.17 m, "clears a 1 m crate")
+JUMP_EYE = 1.17           # how much a standing jump lifts the eye at its apex
+EYE_CROUCHED = 1.02
+# Worst case for exploits (tools/mount_check.ts): the tallest ledge mounted (1.16 m, plus margin) and the widest gap a
+# running jump crosses edge to edge, by the height of the far top above the take-off (metres, interpolated).
+MOUNT_REACH = 1.18
+GAP_JUMP = [(-3.0, 5.10), (-2.0, 4.65), (-1.0, 4.10), (-0.5, 3.85), (-0.2, 3.60), (0.0, 3.50), (0.15, 3.35), (0.4, 3.15),
+            (0.8, 2.75), (1.0, 2.40), (1.1, 2.15), (1.18, 1.90)]
+GAP_MARGIN = 0.15
 MIN_WALKWAY = 1.4         # any two solids at walking height must touch or leave at least this gap
 MAX_STEP_RISE = 0.3       # stair rises are kept under STEP_HEIGHT with margin
 MIN_TREAD = 0.4
@@ -67,6 +75,19 @@ TEXTURE_LIBRARY = {
                      albedo=0.28, contrast=0.7, sat=0.3, detile=0.5, tint=(1.0, 1.0, 1.0)),
     "wh_tiles": dict(src="concrete_tiles_diff_1k.jpg", out="tex_wh_tiles.webp", tile=2.4,
                      albedo=0.34, contrast=0.7, sat=0.3, detile=0.4, tint=(1.0, 1.0, 1.0)),
+    # Dry Creek (stage 2: a desert military outpost)
+    "dc_ground": dict(src="gravelly_sand_diff_1k.jpg", out="tex_dc_ground.webp", tile=3.0,
+                      albedo=0.32, contrast=0.9, sat=0.58, detile=0.55, tint=(1.0, 0.97, 0.93)),
+    "dc_concrete": dict(src="concrete_wall_004_diff_1k.jpg", out="tex_dc_concrete.webp", tile=2.5,
+                        albedo=0.34, contrast=1.0, sat=0.5, detile=0.4, tint=(1.0, 0.96, 0.9)),
+    "dc_metal": dict(src="corrugated_iron_02_diff_1k.jpg", out="tex_dc_metal.webp", tile=1.6,
+                     albedo=0.36, contrast=0.85, sat=0.25, detile=0.3, tint=(1.0, 0.98, 0.95)),
+    "dc_paint": dict(src="green_metal_rust_diff_1k.jpg", out="tex_dc_paint.webp", tile=2.0,
+                     albedo=0.42, contrast=0.9, sat=0.12, detile=0.4, tint=(1.0, 0.99, 0.96)),
+    "dc_wood": dict(src="oriented_strand_board_diff_1k.jpg", out="tex_dc_wood.webp", tile=1.2,
+                    albedo=0.36, contrast=0.75, sat=0.65, detile=0.4, tint=(1.0, 0.97, 0.92)),
+    "dc_fabric": dict(src="hessian_230_diff_1k.jpg", out="tex_dc_fabric.webp", tile=0.9,
+                      albedo=0.38, contrast=0.8, sat=0.55, detile=0.5, tint=(1.0, 0.97, 0.9)),
 }
 
 
@@ -116,8 +137,41 @@ GLYPH_STROKES = {
     "2": [_arc(0.33, 0.7, 0.25, 160, -30, 8) + [(0.07, 0.0), (0.62, 0.0)]],
     ">": [[(0.0, 0.5), (0.78, 0.5)], [(0.45, 0.85), (0.8, 0.5), (0.45, 0.15)]],   # arrow, points +u
     "-": [[(0.08, 0.5), (0.5, 0.5)]],
+    # the rest of the capitals, for painted callouts (Dry Creek stage 2)
+    "C": [_arc(0.47, 0.5, 0.45, 45, 315, 12)],
+    "D": [[(0.08, 0.0), (0.08, 1.0), (0.32, 1.0)] + _arc(0.32, 0.5, 0.5, 90, -90, 10) + [(0.08, 0.0)]],
+    "E": [[(0.62, 1.0), (0.08, 1.0), (0.08, 0.0), (0.62, 0.0)], [(0.08, 0.52), (0.5, 0.52)]],
+    "F": [[(0.62, 1.0), (0.08, 1.0), (0.08, 0.0)], [(0.08, 0.52), (0.5, 0.52)]],
+    "G": [_arc(0.47, 0.5, 0.45, 45, 340, 12) + [(0.9, 0.48), (0.55, 0.48)]],
+    "H": [[(0.08, 0.0), (0.08, 1.0)], [(0.68, 0.0), (0.68, 1.0)], [(0.08, 0.52), (0.68, 0.52)]],
+    "I": [[(0.2, 0.0), (0.2, 1.0)]],
+    "K": [[(0.08, 0.0), (0.08, 1.0)], [(0.66, 1.0), (0.08, 0.4)], [(0.27, 0.6), (0.7, 0.0)]],
+    "L": [[(0.08, 1.0), (0.08, 0.0), (0.6, 0.0)]],
+    "M": [[(0.08, 0.0), (0.08, 1.0), (0.45, 0.35), (0.82, 1.0), (0.82, 0.0)]],
+    "N": [[(0.08, 0.0), (0.08, 1.0), (0.7, 0.0), (0.7, 1.0)]],
+    "O": [_arc(0.48, 0.5, 0.46, 0, 360, 16)],
+    "Q": [_arc(0.48, 0.5, 0.46, 0, 360, 16), [(0.6, 0.28), (0.92, -0.04)]],
+    "R": [[(0.08, 0.0), (0.08, 1.0), (0.38, 1.0)] + _arc(0.38, 0.72, 0.28, 90, -90) + [(0.08, 0.44)],
+          [(0.36, 0.44), (0.7, 0.0)]],
+    "S": [_arc(0.38, 0.75, 0.25, 15, 270, 8) + _arc(0.38, 0.25, 0.25, 90, -165, 8)],
+    "T": [[(0.0, 1.0), (0.7, 1.0)], [(0.35, 1.0), (0.35, 0.0)]],
+    "U": [[(0.08, 1.0), (0.08, 0.32)] + _arc(0.38, 0.32, 0.3, 180, 360, 8) + [(0.68, 1.0)]],
+    "V": [[(0.0, 1.0), (0.36, 0.0), (0.72, 1.0)]],
+    "W": [[(0.0, 1.0), (0.22, 0.0), (0.45, 0.65), (0.68, 0.0), (0.9, 1.0)]],
+    "Y": [[(0.0, 1.0), (0.35, 0.5), (0.7, 1.0)], [(0.35, 0.5), (0.35, 0.0)]],
+    "0": [_arc(0.38, 0.5, 0.36, 0, 360, 14)],
+    "3": [_arc(0.36, 0.75, 0.24, 150, -90, 8) + _arc(0.36, 0.26, 0.26, 90, -150, 8)],
+    "4": [[(0.55, 0.0), (0.55, 1.0), (0.02, 0.32), (0.72, 0.32)]],
+    "5": [[(0.64, 1.0), (0.12, 1.0), (0.08, 0.55)] + _arc(0.36, 0.33, 0.3, 120, -150, 8)],
+    "6": [_arc(0.38, 0.32, 0.3, 0, 360, 12), [(0.09, 0.36), (0.42, 1.0)]],
+    "7": [[(0.04, 1.0), (0.68, 1.0), (0.26, 0.0)]],
+    "8": [_arc(0.37, 0.76, 0.23, 0, 360, 12), _arc(0.37, 0.27, 0.27, 0, 360, 12)],
+    "9": [_arc(0.36, 0.68, 0.3, 0, 360, 12), [(0.66, 0.64), (0.34, 0.0)]],
 }
-GLYPH_ADVANCE = {"A": 0.86, "B": 0.86, "P": 0.8, "1": 0.72, "2": 0.78, ">": 0.95, "-": 0.62}
+GLYPH_ADVANCE = {"A": 0.86, "B": 0.86, "P": 0.8, "1": 0.72, "2": 0.78, ">": 0.95, "-": 0.62,
+                 "C": 0.9, "D": 0.92, "E": 0.72, "F": 0.7, "G": 0.98, "H": 0.84, "I": 0.42, "K": 0.78, "L": 0.68,
+                 "M": 0.98, "N": 0.86, "O": 1.02, "Q": 1.02, "R": 0.8, "S": 0.74, "T": 0.78, "U": 0.84, "V": 0.8, "W": 1.0,
+                 "Y": 0.78, "0": 0.82, "3": 0.76, "4": 0.8, "5": 0.76, "6": 0.78, "7": 0.74, "8": 0.78, "9": 0.78}
 
 
 def text_quads(text, height, stroke=0.16, angle=0.0):
@@ -181,24 +235,39 @@ class MapDef:
         self.art_atlas = None    # optional baked-albedo projections on existing faces
         self.sample_spots = []   # (label, point, axis, sign) printed after the bake
         self.low_ceilings = []   # dicts: name, mn, mx, clearance, crouch (allowed low ceilings, see low_ceiling)
+        self.low_ceilings = []   # dicts: name, mn, mx, clearance, crouch (allowed low ceilings, see low_ceiling)
         self.max_sightline = None    # metres; None = not checked for this map
+        self.sightline_crouched = False   # the max_sightline pass also uses crouched eyes
+        self.jump_peek_report = False     # report (not fail) the longest lines from the top of a jump
+        self.strict_spawn_sight = False   # spawns: standing, crouched and jumping eyes; the other spawn and the sites
+        self.allowed_tops = None     # fnmatch patterns of boxes players may stand on; None = no perch check.
+                                     # Floors, stairs and platforms are always allowed.
         self.route_gates = {}        # site -> [(label, (x0, y0, z0, x1, y1, z1))]: distinct ghost routes
         self.sun_scale = 0.40
         self.sky_scale = 2.6
+        self.sun_warmth = None       # (r, g, b) multiplier on the sun lamp; None = mapbuilder.SUN_WARMTH
+        self.sky_fill_tint = None    # (r, g, b) multiplier on the sky's light; None = mapbuilder.SKY_FILL_TINT
         self.lightmap_size = 4096
         self.samples = 512
         self.max_glb_bytes = 1024 * 1024
 
     # ---- geometry --------------------------------------------------------------------------
     def box(self, name, category, mn, mx, tint=None, hide=(), group=None):
+    def box(self, name, category, mn, mx, tint=None, hide=(), group=None):
         """A collision box, drawn with its category's surface. `hide` lists faces that can never be
         seen ("top", "bottom", "+x", ...), or ("all",) for a solid drawn only by visual-only boxes
+        inside it (racks, vehicles). Boxes sharing a `group` are pieces of one solid (the collision
+        steps of an angled shape): the walkway-gap check does not compare them with each other."""
         inside it (racks, vehicles). Boxes sharing a `group` are pieces of one solid (the collision
         steps of an angled shape): the walkway-gap check does not compare them with each other."""
         mn = tuple(float(v) for v in mn)
         mx = tuple(float(v) for v in mx)
         if not all(a < b for a, b in zip(mn, mx)):
             raise ValueError("box %s has min >= max: %s %s" % (name, mn, mx))
+        b = dict(name=name, category=category, mn=mn, mx=mx, tint=tint, hide=tuple(hide))
+        if group is not None:
+            b["group"] = group
+        self.boxes.append(b)
         b = dict(name=name, category=category, mn=mn, mx=mx, tint=tint, hide=tuple(hide))
         if group is not None:
             b["group"] = group
@@ -240,6 +309,8 @@ class MapDef:
 
     def flight(self, name, x0, x1, y0, direction, z0, z1, rise, tread, axis="y", base=None, category="stairs",
                hide=()):
+    def flight(self, name, x0, x1, y0, direction, z0, z1, rise, tread, axis="y", base=None, category="stairs",
+               hide=()):
         """A straight stair of box steps climbing from floor z0 to floor z1.
 
         The first step starts at `y0` (or x0 when axis="x"; then x0/x1 are the cross range) and the
@@ -260,7 +331,9 @@ class MapDef:
             nm = "%s_%02d" % (name, i + 1)
             if axis == "y":
                 self.box(nm, category, (x0, lo, base), (x1, hi, top), hide=hide)
+                self.box(nm, category, (x0, lo, base), (x1, hi, top), hide=hide)
             else:
+                self.box(nm, category, (lo, x0, base), (hi, x1, top), hide=hide)
                 self.box(nm, category, (lo, x0, base), (hi, x1, top), hide=hide)
             steps.append(nm)
         self.flights.append(dict(name=name, steps=steps, z0=z0, z1=z1, axis=axis))
@@ -269,6 +342,14 @@ class MapDef:
     # ---- gameplay --------------------------------------------------------------------------
     def spawn(self, team, x, y, z, yaw):
         self.spawns[team].append(((float(x), float(y), float(z)), float(yaw)))
+
+    def low_ceiling(self, name, mn, mx, clearance, crouch=False):
+        """An allowed low ceiling: reachable spots inside the box (mn, mx; feet heights inside its z
+        range) need only `clearance` metres of headroom instead of HEADROOM. With crouch=True the
+        verifier's walk graph uses the crouched hull there, so the space is passable only crouched
+        (crouch openings); otherwise a standing player must still fit (clearance >= HULL_H)."""
+        self.low_ceilings.append(dict(name=name, mn=tuple(float(v) for v in mn), mx=tuple(float(v) for v in mx),
+                                      clearance=float(clearance), crouch=bool(crouch)))
 
     def low_ceiling(self, name, mn, mx, clearance, crouch=False):
         """An allowed low ceiling: reachable spots inside the box (mn, mx; feet heights inside its z
@@ -490,6 +571,11 @@ class WalkGraph:
     player fits; moves into, out of and between them are walking moves tested with the crouched hull,
     and no jump starts or lands there. A map without crouch zones gets exactly the standing graph."""
 
+    """Spots a player fits, standing (HULL_H) or, inside the map's crouch zones (low_ceiling with
+    crouch=True), crouched (HULL_H_CROUCHED). `crouch_only` holds the spots where only a crouched
+    player fits; moves into, out of and between them are walking moves tested with the crouched hull,
+    and no jump starts or lands there. A map without crouch zones gets exactly the standing graph."""
+
     def __init__(self, m):
         self.m = m
         self.crouch_zones = [z for z in getattr(m, "low_ceilings", ()) if z["crouch"]]
@@ -533,6 +619,13 @@ class WalkGraph:
                 return True
         return False
 
+    def in_crouch_zone(self, x, y, z):
+        for zn in self.crouch_zones:
+            mn, mx = zn["mn"], zn["mx"]
+            if mn[0] <= x <= mx[0] and mn[1] <= y <= mx[1] and mn[2] - 1e-6 <= z <= mx[2] + 1e-6:
+                return True
+        return False
+
     def _build_nodes(self):
         for ix in range(self.nx):
             for iy in range(self.ny):
@@ -544,6 +637,10 @@ class WalkGraph:
                 ids = []
                 for z in tops:
                     if self.clear(col, z, z + HULL_H):
+                        ids.append(len(self.nodes))
+                        self.nodes.append((ix, iy, z))
+                    elif self.crouch_zones and self.in_crouch_zone(x, y, z) and self.clear(col, z, z + HULL_H_CROUCHED):
+                        self.crouch_only.add(len(self.nodes))
                         ids.append(len(self.nodes))
                         self.nodes.append((ix, iy, z))
                     elif self.crouch_zones and self.in_crouch_zone(x, y, z) and self.clear(col, z, z + HULL_H_CROUCHED):
@@ -564,8 +661,20 @@ class WalkGraph:
     def neighbours(self, nid):
         """(node, cost, kind) for every move from node nid. kind: walk / jump / fall.
         A walking move that starts or ends on a crouch-only spot is tested with the crouched hull."""
+        """(node, cost, kind) for every move from node nid. kind: walk / jump / fall.
+        A walking move that starts or ends on a crouch-only spot is tested with the crouched hull."""
         ix, iy, z = self.nodes[nid]
         out = []
+        co = self.crouch_only
+        crouched_here = nid in co
+
+        def diag_ok(dx, dy, hh):
+            # diagonal: both side cells must let the hull through at this height
+            for sx, sy in ((ix + dx, iy), (ix, iy + dy)):
+                if not self.clear(self.col_at(sx, sy), z + STEP_HEIGHT, z + hh):
+                    return False
+            return True
+
         co = self.crouch_only
         crouched_here = nid in co
 
@@ -584,6 +693,10 @@ class WalkGraph:
             if diagonal and not co and not diag_ok(dx, dy, HULL_H):
                 continue
             dist = CELL * (1.4142 if diagonal else 1.0)
+            diagonal = bool(dx and dy)
+            if diagonal and not co and not diag_ok(dx, dy, HULL_H):
+                continue
+            dist = CELL * (1.4142 if diagonal else 1.0)
             col_b = self.col_at(ix + dx, iy + dy)
             walk = None
             for j in ids:
@@ -594,7 +707,11 @@ class WalkGraph:
                 zb = self.nodes[walk][2]
                 hh = HULL_H_CROUCHED if (crouched_here or walk in co) else HULL_H
                 if (not diagonal or not co or diag_ok(dx, dy, hh)) and                         (zb >= z - 1e-6 or self.clear(col_b, z, z + hh)):
+                hh = HULL_H_CROUCHED if (crouched_here or walk in co) else HULL_H
+                if (not diagonal or not co or diag_ok(dx, dy, hh)) and                         (zb >= z - 1e-6 or self.clear(col_b, z, z + hh)):
                     out.append((walk, dist, "walk" if zb >= z - STEP_HEIGHT - 1e-6 else "fall"))
+            if crouched_here or (diagonal and co and not diag_ok(dx, dy, HULL_H)):
+                continue
             if crouched_here or (diagonal and co and not diag_ok(dx, dy, HULL_H)):
                 continue
             for j in ids:
@@ -647,11 +764,18 @@ class WalkGraph:
 # 3 drop, 8 crouch (a walking link whose line passes a crouch-only spot: the bot holds crouch along
 # it). Crouch is 8, not 4, because 4 (NAV_BOTH) is the "both ways" bit in the file; older map files
 # never contain 8, so they read the same. Positions are feet positions in engine coordinates.
+# 3 drop, 8 crouch (a walking link whose line passes a crouch-only spot: the bot holds crouch along
+# it). Crouch is 8, not 4, because 4 (NAV_BOTH) is the "both ways" bit in the file; older map files
+# never contain 8, so they read the same. Positions are feet positions in engine coordinates.
 # ---------------------------------------------------------------------------------------------
 NAV_CELLS = 4
 NAV_KINDS = {"walk": 0, "step": 1, "jump": 2, "drop": 3, "crouch": 8}
+NAV_KINDS = {"walk": 0, "step": 1, "jump": 2, "drop": 3, "crouch": 8}
 
 
+def _trace_line(g, reach, a, b, kinds, visited=None):
+    """Follows the straight line from fine node a to fine node b over graph moves; True if it arrives.
+    `visited` (a list), when given, receives every fine node the line passes, a and b included."""
 def _trace_line(g, reach, a, b, kinds, visited=None):
     """Follows the straight line from fine node a to fine node b over graph moves; True if it arrives.
     `visited` (a list), when given, receives every fine node the line passes, a and b included."""
@@ -660,6 +784,8 @@ def _trace_line(g, reach, a, b, kinds, visited=None):
     length = math.hypot(bx - ax, by - ay)
     steps = max(1, int(length / (CELL * 0.4)) + 1)
     cur = a
+    if visited is not None:
+        visited.append(a)
     if visited is not None:
         visited.append(a)
     for k in range(1, steps + 1):
@@ -681,6 +807,10 @@ def _trace_line(g, reach, a, b, kinds, visited=None):
         if best is None:
             return False
         cur = best[1]
+        if visited is not None:
+            visited.append(cur)
+    if visited is not None:
+        visited.append(b)
         if visited is not None:
             visited.append(cur)
     if visited is not None:
@@ -735,9 +865,12 @@ def nav_graph(m):
     edges = []
     dropped = 0
     co = g.crouch_only
+    co = g.crouch_only
     for (a, b), kind in sorted(links.items()):
         ra, rb = nodes[a], nodes[b]
         allowed = {"walk"} if kind == "walk" else {"walk", "fall", "jump"}
+        visited = [] if co else None
+        if not _trace_line(g, reach, ra, rb, allowed, visited):
         visited = [] if co else None
         if not _trace_line(g, reach, ra, rb, allowed, visited):
             dropped += 1
@@ -746,8 +879,13 @@ def nav_graph(m):
         if crouch and kind != "walk":
             dropped += 1        # no jumping or dropping through a crouch-only space
             continue
+        crouch = bool(co) and any(n in co for n in visited)
+        if crouch and kind != "walk":
+            dropped += 1        # no jumping or dropping through a crouch-only space
+            continue
         dz = g.nodes[rb][2] - g.nodes[ra][2]
         if kind == "walk":
+            kind = "crouch" if crouch else ("walk" if abs(dz) < 0.05 else "step")
             kind = "crouch" if crouch else ("walk" if abs(dz) < 0.05 else "step")
         edges.append((a, b, NAV_KINDS[kind]))
     pts = []
@@ -836,6 +974,7 @@ def check_constants(errors):
     text = open(path, encoding="utf-8").read()
     for name, value in (("HULL_HALF_WIDTH", HULL_W / 2), ("HULL_HEIGHT", HULL_H), ("EYE_HEIGHT", EYE),
                         ("STEP_HEIGHT", STEP_HEIGHT), ("HULL_HEIGHT_CROUCHED", HULL_H_CROUCHED)):
+                        ("STEP_HEIGHT", STEP_HEIGHT), ("HULL_HEIGHT_CROUCHED", HULL_H_CROUCHED)):
         key = "export const %s = " % name
         i = text.find(key)
         if i < 0:
@@ -852,6 +991,8 @@ def _merge_runs(boxes):
     check sees one wall instead of a sill sitting next to its own wall."""
     rects = [dict(name=b["name"], cats={b["category"]}, mn=list(b["mn"]), mx=list(b["mx"]),
                   groups={b["group"]} if b.get("group") else set()) for b in boxes]
+    rects = [dict(name=b["name"], cats={b["category"]}, mn=list(b["mn"]), mx=list(b["mx"]),
+                  groups={b["group"]} if b.get("group") else set()) for b in boxes]
     for k in (1, 0):                      # merge runs along Y, then along X
         o = 1 - k
         rects.sort(key=lambda r: (round(r["mn"][o], 6), round(r["mx"][o], 6), r["mn"][k]))
@@ -863,6 +1004,7 @@ def _merge_runs(boxes):
                 p["mn"][2] = min(p["mn"][2], r["mn"][2])
                 p["mx"][2] = max(p["mx"][2], r["mx"][2])
                 p["cats"] |= r["cats"]
+                p["groups"] |= r["groups"]
                 p["groups"] |= r["groups"]
                 if "+" not in p["name"]:
                     p["name"] += "+"
@@ -951,6 +1093,8 @@ def verify(m, log=print):
                 if overlap3(a["mn"], a["mx"], b["mn"], b["mx"]):
                     if a.get("group") and a.get("group") == b.get("group"):
                         continue
+                    if a.get("group") and a.get("group") == b.get("group"):
+                        continue
                     narrow.append("%s overlaps %s" % (a["name"], b["name"]))
         band = _merge_runs(raw)
         grid = Grid2D([(b["mn"], b["mx"]) for b in band], 2.0)
@@ -962,6 +1106,8 @@ def verify(m, log=print):
                     continue
                 b = band[j]
                 if a["cats"] <= m.structure_categories and b["cats"] <= m.structure_categories:
+                    continue
+                if a["groups"] & b["groups"]:
                     continue
                 if a["groups"] & b["groups"]:
                     continue
@@ -1062,10 +1208,41 @@ def verify(m, log=print):
                 top = max(z, mn[2])
         return top - z
 
+    # Headroom above every reachable spot: HEADROOM, or a low-ceiling zone's own clearance inside it.
+    zones = getattr(m, "low_ceilings", [])
+
+    def zone_of(x, y, z):
+        for k, zn in enumerate(zones):
+            mn, mx = zn["mn"], zn["mx"]
+            if mn[0] <= x <= mx[0] and mn[1] <= y <= mx[1] and mn[2] - 1e-6 <= z <= mx[2] + 1e-6:
+                return k
+        return None
+
+    def clearance(col, z, limit):
+        top = limit
+        for i in col:
+            mn, mx = g.solids[i]
+            if mx[2] > z + EPS and mn[2] < top:
+                top = max(z, mn[2])
+        return top - z
+
     low = []
+    zone_spots = [[] for _ in zones]
     zone_spots = [[] for _ in zones]
     for n in reach:
         ix, iy, z = g.nodes[n]
+        x, y = g.centre(ix, iy)
+        col = g.col_at(ix, iy)
+        k = zone_of(x, y, z) if zones else None
+        if k is None:
+            if not g.clear(col, z, z + HEADROOM):
+                low.append((round(x, 2), round(y, 2), z))
+            continue
+        c = clearance(col, z, z + HEADROOM)
+        zone_spots[k].append(c)
+        if c < zones[k]["clearance"] - 1e-6:
+            errors.append("low-ceiling zone %s: spot (%.2f, %.2f, %.2f) has %.2f m, under its %.2f m"
+                          % (zones[k]["name"], x, y, z, c, zones[k]["clearance"]))
         x, y = g.centre(ix, iy)
         col = g.col_at(ix, iy)
         k = zone_of(x, y, z) if zones else None
@@ -1092,7 +1269,21 @@ def verify(m, log=print):
         log("%s low ceiling %-22s %s: %d reachable spots, %d under %.1f m, lowest %.2f m (allowed %.2f), %d crouch-only"
             % (tag, zn["name"], "crouch" if zn["crouch"] else "standing", len(cs),
                sum(1 for c in cs if c < HEADROOM - 1e-6), HEADROOM, min(cs) if cs else 0.0, zn["clearance"], crouch_spots))
+    log("%s headroom: %d reachable spots under %.1f m%s" % (tag, len(low), HEADROOM,
+                                                           " outside the low-ceiling zones" if zones else ""))
+    for k, zn in enumerate(zones):
+        cs = zone_spots[k]
+        if not any(c < HEADROOM - 1e-6 for c in cs):
+            errors.append("low-ceiling zone %s covers no reachable spot under %.1f m (remove it)" % (zn["name"], HEADROOM))
+        if not zn["crouch"] and zn["clearance"] < HULL_H - 1e-6:
+            errors.append("low-ceiling zone %s: %.2f m is under a standing player; mark it crouch" % (zn["name"], zn["clearance"]))
+        crouch_spots = sum(1 for c in cs if c < HULL_H - 1e-6)
+        log("%s low ceiling %-22s %s: %d reachable spots, %d under %.1f m, lowest %.2f m (allowed %.2f), %d crouch-only"
+            % (tag, zn["name"], "crouch" if zn["crouch"] else "standing", len(cs),
+               sum(1 for c in cs if c < HEADROOM - 1e-6), HEADROOM, min(cs) if cs else 0.0, zn["clearance"], crouch_spots))
 
+    # Visual-only geometry must stay out of the space players occupy (a crouched hull on crouch-only
+    # spots; oriented boxes are tested exactly).
     # Visual-only geometry must stay out of the space players occupy (a crouched hull on crouch-only
     # spots; oriented boxes are tested exactly).
     if m.visuals:
@@ -1103,8 +1294,12 @@ def verify(m, log=print):
             ix, iy, z = g.nodes[n]
             x, y = g.centre(ix, iy)
             top = z + (HULL_H_CROUCHED if n in g.crouch_only else 1.95)
+            top = z + (HULL_H_CROUCHED if n in g.crouch_only else 1.95)
             for i in vgrid.query(x - h, y - h, x + h, y + h):
                 v = m.visuals[i]
+                if overlap3((x - h, y - h, z), (x + h, y + h, top), v["mn"], v["mx"]):
+                    if not v.get("obb") or obb_overlaps_aabb(v, (x - h, y - h, z), (x + h, y + h, top)):
+                        clipping.add(v["name"])
                 if overlap3((x - h, y - h, z), (x + h, y + h, top), v["mn"], v["mx"]):
                     if not v.get("obb") or obb_overlaps_aabb(v, (x - h, y - h, z), (x + h, y + h, top)):
                         clipping.add(v["name"])
@@ -1160,10 +1355,15 @@ def verify(m, log=print):
     all_starts = [comp[n] for ns in spawn_nodes.values() for n in ns if n in comp]
     orphans = len(nav["nodes"]) - len(nav_reach(nav, all_starts))
     kinds = {k: 0 for k in NAV_KINDS.values()}
+    kinds = {k: 0 for k in NAV_KINDS.values()}
     for _a, _b, k in nav["edges"]:
         kinds[k] += 1
     log("%s nav graph: %d nodes, %d edges (walk %d, step %d, jump %d, drop %d%s), %d links refused by the line test, "
+    log("%s nav graph: %d nodes, %d edges (walk %d, step %d, jump %d, drop %d%s), %d links refused by the line test, "
         "%d nodes not reachable from a spawn" % (tag, len(nav["nodes"]), len(nav["edges"]), kinds[0], kinds[1],
+                                                 kinds[2], kinds[3],
+                                                 (", crouch %d" % kinds[8]) if g.crouch_only else "",
+                                                 dropped_links, orphans))
                                                  kinds[2], kinds[3],
                                                  (", crouch %d" % kinds[8]) if g.crouch_only else "",
                                                  dropped_links, orphans))
@@ -1204,33 +1404,94 @@ def verify(m, log=print):
     log("%s spawn sightlines: %d of %d ghost->defender eye pairs clear"
         % (tag, len(seen_pairs), len(eyes["ghosts"]) * len(eyes["defenders"])))
 
-    # Longest clear sightline between standing eye points on a 1.5 m grid (when the map sets a limit).
+    # Strict spawns (when the map asks): from every spawn point's standing, crouched and jumping eye, nothing of the
+    # other spawn (its points' bodies, and their eyes standing, crouched and jumping) and no point of either plant zone.
+    if m.strict_spawn_sight:
+        spawn_eyes = {team: eye_points(m, g, nodes, CELL, ("stand", "crouch", "jump"))
+                      for team, nodes in spawn_nodes.items()}
+        site_pts = []
+        for name, (x0, y0), (x1, y1), z in m.sites:
+            nu, nv = max(1, int(round((x1 - x0) / 0.5))), max(1, int(round((y1 - y0) / 0.5)))
+            for u in range(nu + 1):
+                for v in range(nv + 1):
+                    for h in (0.1, 1.0, 1.7):
+                        site_pts.append((x0 + (x1 - x0) * u / nu, y0 + (y1 - y0) * v / nv, z + h, "site " + name))
+        bad = []
+        for team, other in (("ghosts", "defenders"), ("defenders", "ghosts")):
+            targets = [(p[0], p[1], p[2] + h, "%s spawn" % other) for p, _ in m.spawns[other] for h in (0.9, 1.7)]
+            targets += [(e[0], e[1], e[2], "%s spawn eye" % other) for e in spawn_eyes[other]]
+            targets += site_pts
+            for e in spawn_eyes[team]:
+                for t in targets:
+                    if g.index.segment_clear(e[:3], t[:3]):
+                        bad.append("%s %s eye (%.1f, %.1f, %.2f) sees %s at (%.1f, %.1f, %.2f)"
+                                   % (team, e[3], e[0], e[1], e[2], t[3], t[0], t[1], t[2]))
+        if bad:
+            errors.append("%d spawn lines clear (standing, crouched or jumping eyes to the other spawn or a plant zone), "
+                          "e.g. %s" % (len(bad), bad[:4]))
+        log("%s strict spawn sightlines (standing, crouched and jumping eyes; the other spawn and both plant zones): "
+            "%d clear" % (tag, len(bad)))
+
+    # Longest clear sightline between eye points on a 1.5 m grid (when the map sets a limit): standing eyes, and
+    # crouched eyes too when the map asks.
     if m.max_sightline:
-        pts = []
-        step = int(round(1.5 / CELL))
-        for n in reach:
-            ix, iy, z = g.nodes[n]
-            if ix % step == 0 and iy % step == 0:
-                x, y = g.centre(ix, iy)
-                pts.append((x, y, z + EYE))
-        longest, worst = 0.0, None
-        lim2 = (m.max_sightline * 0.8) ** 2
-        for i in range(len(pts)):
-            a = pts[i]
-            for j in range(i + 1, len(pts)):
-                b = pts[j]
-                d2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
-                if d2 <= lim2 or d2 <= longest * longest:
-                    continue
-                if g.index.segment_clear(a, b):
-                    longest, worst = math.sqrt(d2), (a, b)
-        if worst:
-            log("%s longest sightline %.1f m: (%.1f, %.1f, %.1f) -> (%.1f, %.1f, %.1f)"
-                % ((tag, longest) + tuple(worst[0]) + tuple(worst[1])))
+        kinds = ("stand", "crouch") if m.sightline_crouched else ("stand",)
+        pts = eye_points(m, g, reach, 1.5, kinds)
+        best = longest_lines(g, pts, pts, m.max_sightline * 0.8, 1, same=True)
+        longest = best[0][0] if best else 0.0
+        if best:
+            _l, a, b = best[0]
+            log("%s longest sightline %.1f m: (%.1f, %.1f, %.1f %s) -> (%.1f, %.1f, %.1f %s)"
+                % (tag, longest, a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]))
         if longest > m.max_sightline:
+            over = longest_lines(g, pts, pts, m.max_sightline, int(os.environ.get("MAPKIT_OVER", 15)), distinct=3.0, same=True)
+            for ln, a, b in over:
+                log("%s   over the limit: %.1f m (%.1f, %.1f, %.2f %s) -> (%.1f, %.1f, %.2f %s)"
+                    % (tag, ln, a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]))
+            m.over_limit = over
             errors.append("longest sightline %.1f m exceeds %.1f m" % (longest, m.max_sightline))
         m.longest_sightline = longest
-        log("%s sightlines: %d eye points, longest %.1f m (limit %.1f)" % (tag, len(pts), longest, m.max_sightline))
+        log("%s sightlines: %d eye points (%s), longest %.1f m (limit %.1f)"
+            % (tag, len(pts), " + ".join(kinds), longest, m.max_sightline))
+        if m.jump_peek_report and not os.environ.get("MAPKIT_QUICK"):
+            jumps = eye_points(m, g, reach, 1.5, ("jump",))
+            peeks = longest_lines(g, jumps, pts + jumps, m.max_sightline, 10)
+            m.jump_peeks = peeks
+            log("%s jump peeks (report only, not a failure): %d jump-apex eye points; the %d longest clear lines over "
+                "%.0f m, at least 4 m apart at both ends:" % (tag, len(jumps), len(peeks), m.max_sightline))
+            for ln, a, b in peeks:
+                log("%s   %.1f m: jump eye (%.1f, %.1f, %.2f) -> %s eye (%.1f, %.1f, %.2f)"
+                    % (tag, ln, a[0], a[1], a[2], b[3], b[0], b[1], b[2]))
+
+    # Unintended perches: every top a player could stand on with perfect jumps (mounts up to MOUNT_REACH, running
+    # jumps across gaps from raised tops) must be a floor, a stair, a platform or listed in allowed_tops.
+    if m.allowed_tops is not None and not os.environ.get("MAPKIT_QUICK"):
+        import fnmatch
+        pess, gap_links = perch_reach(m, g, spawn_nodes["ghosts"] + spawn_nodes["defenders"])
+        allowed_cats = set(m.floor_categories) | set(m.structure_categories)
+        found = {}
+        tops = set()
+        for n in pess:
+            for i in _tops_at(m, g, n):
+                bx = boxes[i]
+                if bx["category"] in allowed_cats:
+                    continue
+                tops.add(bx["name"])
+                if any(fnmatch.fnmatch(bx["name"], pat) for pat in m.allowed_tops):
+                    continue
+                found.setdefault(bx["name"], []).append(n)
+        m.perch_reach, m.perches = pess, found
+        log("%s worst-case reach (mounts up to %.2f m, running gap jumps): %d spots (%d more than the walk graph), "
+            "%d gap-jump links" % (tag, MOUNT_REACH, len(pess), len(pess) - len(set(reach)), len(gap_links)))
+        log("%s tops reachable at worst (not floors, stairs or platforms): %s" % (tag, ", ".join(sorted(tops)) or "none"))
+        if found:
+            ex = []
+            for name, ns in sorted(found.items()):
+                ix, iy, z = g.nodes[ns[0]]
+                x, y = g.centre(ix, iy)
+                ex.append("%s at (%.2f, %.2f, %.2f)%s" % (name, x, y, z,
+                                                          "" if any(n in reach for n in ns) else " [best jumps only]"))
+            errors.append("unintended reachable tops: %s" % "; ".join(ex))
 
     if errors:
         for e in errors:
