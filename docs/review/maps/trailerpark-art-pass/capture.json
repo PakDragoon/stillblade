@@ -1,0 +1,360 @@
+{
+    "greybox":  {
+                    "tier":  "low",
+                    "views":  [
+                                  {
+                                      "name":  "01_service_lane",
+                                      "note":  "Service Lane, looking toward the north fence",
+                                      "camera":  [
+                                                     -3.9,
+                                                     1.62,
+                                                     3.2,
+                                                     -14,
+                                                     -10
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "02_pump_house",
+                                      "note":  "Pump House siding and the approach to A",
+                                      "camera":  [
+                                                     0,
+                                                     1.62,
+                                                     3.5,
+                                                     -65,
+                                                     -2
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "03_site_a_entrance",
+                                      "note":  "Site A main entrance at standing eye height",
+                                      "camera":  [
+                                                     2.6,
+                                                     1.62,
+                                                     -2.5,
+                                                     -94,
+                                                     -3
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "04_drain_b",
+                                      "note":  "Inside Site B, looking at the Drain sign",
+                                      "camera":  [
+                                                     -20,
+                                                     0.42,
+                                                     -15.65,
+                                                     -87,
+                                                     4
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "05_drain_steps",
+                                      "note":  "Site B looking north from the south stair",
+                                      "camera":  [
+                                                     -18.6,
+                                                     0.42,
+                                                     -11.6,
+                                                     -5,
+                                                     -6
+                                                 ],
+                                      "drawCalls":  7
+                                  },
+                                  {
+                                      "name":  "06_office",
+                                      "note":  "Office from the south",
+                                      "camera":  [
+                                                     5.5,
+                                                     1.62,
+                                                     32.15,
+                                                     11,
+                                                     -1
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "07_catwalk",
+                                      "note":  "North ramp from the east-side ground corridor",
+                                      "camera":  [
+                                                     23.3,
+                                                     1.62,
+                                                     -7.6,
+                                                     -132,
+                                                     -1
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "08_north_crawl",
+                                      "note":  "North barrack low clearance entrance",
+                                      "camera":  [
+                                                     9.17,
+                                                     1.02,
+                                                     -8.7,
+                                                     180,
+                                                     10
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "09_trailers",
+                                      "note":  "West lane and the two trailers",
+                                      "camera":  [
+                                                     -28.4,
+                                                     1.62,
+                                                     10.9,
+                                                     -56,
+                                                     -5
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "10_bus",
+                                      "note":  "North route from the A barrack toward the yellow bus",
+                                      "camera":  [
+                                                     12.8,
+                                                     1.62,
+                                                     -10.8,
+                                                     13,
+                                                     -2
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "11_south_ramp",
+                                      "note":  "South ramp from its ground approach",
+                                      "camera":  [
+                                                     24,
+                                                     1.62,
+                                                     16.1,
+                                                     -27,
+                                                     -3
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "12_overhead",
+                                      "note":  "Full map from overhead",
+                                      "camera":  [
+                                                     0,
+                                                     58,
+                                                     0,
+                                                     0,
+                                                     -90
+                                                 ],
+                                      "drawCalls":  6
+                                  },
+                                  {
+                                      "name":  "13_east_route",
+                                      "note":  "Both ramps, the shared landing, and box 10 leading to hole 7",
+                                      "camera":  [
+                                                     17,
+                                                     25,
+                                                     4,
+                                                     0,
+                                                     -90
+                                                 ],
+                                      "drawCalls":  6
+                                  }
+                              ],
+                    "spawnWalk":  {
+                                      "before":  [
+                                                     -24.4,
+                                                     0,
+                                                     31.15
+                                                 ],
+                                      "after":  [
+                                                    -23.957030325786558,
+                                                    0,
+                                                    27.6
+                                                ],
+                                      "metres":  3.577530172098167,
+                                      "alive":  true,
+                                      "tier":  "low"
+                                  },
+                    "pageErrors":  [
+
+                                   ]
+                },
+    "artPass":  {
+                    "tier":  "low",
+                    "views":  [
+                                  {
+                                      "name":  "01_service_lane",
+                                      "note":  "Service Lane, looking toward the north fence",
+                                      "camera":  [
+                                                     -3.9,
+                                                     1.62,
+                                                     3.2,
+                                                     -14,
+                                                     -10
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "02_pump_house",
+                                      "note":  "Pump House siding and the approach to A",
+                                      "camera":  [
+                                                     0,
+                                                     1.62,
+                                                     3.5,
+                                                     -65,
+                                                     -2
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "03_site_a_entrance",
+                                      "note":  "Site A main entrance at standing eye height",
+                                      "camera":  [
+                                                     2.6,
+                                                     1.62,
+                                                     -2.5,
+                                                     -94,
+                                                     -3
+                                                 ],
+                                      "drawCalls":  7
+                                  },
+                                  {
+                                      "name":  "04_drain_b",
+                                      "note":  "Inside Site B, looking at the Drain sign",
+                                      "camera":  [
+                                                     -20,
+                                                     0.42,
+                                                     -15.65,
+                                                     -87,
+                                                     4
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "05_drain_steps",
+                                      "note":  "Site B looking north from the south stair",
+                                      "camera":  [
+                                                     -18.6,
+                                                     0.42,
+                                                     -11.6,
+                                                     -5,
+                                                     -6
+                                                 ],
+                                      "drawCalls":  6
+                                  },
+                                  {
+                                      "name":  "06_office",
+                                      "note":  "Office from the south",
+                                      "camera":  [
+                                                     5.5,
+                                                     1.62,
+                                                     32.15,
+                                                     11,
+                                                     -1
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "07_catwalk",
+                                      "note":  "North ramp from the east-side ground corridor",
+                                      "camera":  [
+                                                     23.3,
+                                                     1.62,
+                                                     -7.6,
+                                                     -132,
+                                                     -1
+                                                 ],
+                                      "drawCalls":  7
+                                  },
+                                  {
+                                      "name":  "08_north_crawl",
+                                      "note":  "North barrack low clearance entrance",
+                                      "camera":  [
+                                                     9.17,
+                                                     1.02,
+                                                     -8.7,
+                                                     180,
+                                                     10
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "09_trailers",
+                                      "note":  "West lane and the two trailers",
+                                      "camera":  [
+                                                     -28.4,
+                                                     1.62,
+                                                     10.9,
+                                                     -56,
+                                                     -5
+                                                 ],
+                                      "drawCalls":  8
+                                  },
+                                  {
+                                      "name":  "10_bus",
+                                      "note":  "North route from the A barrack toward the yellow bus",
+                                      "camera":  [
+                                                     12.8,
+                                                     1.62,
+                                                     -10.8,
+                                                     13,
+                                                     -2
+                                                 ],
+                                      "drawCalls":  7
+                                  },
+                                  {
+                                      "name":  "11_south_ramp",
+                                      "note":  "South ramp from its ground approach",
+                                      "camera":  [
+                                                     24,
+                                                     1.62,
+                                                     16.1,
+                                                     -27,
+                                                     -3
+                                                 ],
+                                      "drawCalls":  7
+                                  },
+                                  {
+                                      "name":  "12_overhead",
+                                      "note":  "Full map from overhead",
+                                      "camera":  [
+                                                     0,
+                                                     58,
+                                                     0,
+                                                     0,
+                                                     -90
+                                                 ],
+                                      "drawCalls":  6
+                                  },
+                                  {
+                                      "name":  "13_east_route",
+                                      "note":  "Both ramps, the shared landing, and box 10 leading to hole 7",
+                                      "camera":  [
+                                                     17,
+                                                     25,
+                                                     4,
+                                                     0,
+                                                     -90
+                                                 ],
+                                      "drawCalls":  6
+                                  }
+                              ],
+                    "spawnWalk":  {
+                                      "before":  [
+                                                     -24.4,
+                                                     0,
+                                                     31.15
+                                                 ],
+                                      "after":  [
+                                                    -24.010415952163115,
+                                                    0,
+                                                    28.011819864986556
+                                                ],
+                                      "metres":  3.162269800336771,
+                                      "alive":  true,
+                                      "tier":  "low"
+                                  },
+                    "pageErrors":  [
+
+                                   ]
+                }
+}

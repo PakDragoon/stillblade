@@ -9,6 +9,10 @@
       "name": "Training Yard"
     },
     {
+      "id": "trailerpark",
+      "name": "Trailer Park"
+    },
+    {
       "id": "warehouse",
       "name": "Warehouse"
     }
