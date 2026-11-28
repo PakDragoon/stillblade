@@ -1,0 +1,82 @@
+name: Deploy game server
+
+# Updates the game server on the VPS whenever main changes, after CI has passed.
+# The owner's setup (secrets, deploy key) is in DEPLOY.md, "Automatic server updates".
+#
+# Started by "CI finished on main" rather than by the push itself: CI runs once (ci.yml is
+# unchanged) and a commit that fails it is never deployed.
+on:
+  workflow_run:
+    workflows: [CI] # the `name:` in ci.yml
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # to ask whether CI passed for a commit
+
+jobs:
+  deploy:
+    # A CI run counts only if it passed and was a push to this repository's main. The branch filter
+    # above also matches a pull request from a fork whose branch happens to be called "main".
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    # Image build on a small VPS, up to 10 minutes waiting for matches to end, 3 minutes of health checks.
+    timeout-minutes: 45
+    # Never two deploys at once, and never cancel one halfway. On the job, not the workflow, so that a
+    # skipped run (CI failed) cannot take a waiting deploy's place in the queue.
+    concurrency:
+      group: deploy-server
+      cancel-in-progress: false
+    steps:
+      - name: Only main is deployed
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Only main is deployed. In 'Run workflow', choose the branch main."
+          exit 1
+
+      # Pinned to a commit (the v5 tag on 2026-11-28): this job holds the server's key.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          persist-credentials: false
+
+      # Always the newest commit on main, provided CI passed for it. Runs can finish or queue out of
+      # order, so deploying "the commit that triggered me" could roll the server back.
+      - name: Pick the commit to deploy
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$tip" != "$TRIGGER_SHA" ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$tip&branch=main&event=push&status=success&per_page=1" --jq .total_count)
+            if [ "$passed" = "0" ]; then
+              if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+                echo "::error::CI has not passed for the newest commit on main ($tip). Check Actions > CI, then run this again."
+                exit 1
+              fi
+              echo "::notice::main has moved on to $tip and CI has not passed for it (yet). Nothing deployed; its own CI run starts a deploy if it passes."
+              exit 0
+            fi
+          fi
+          echo "Deploying $tip"
+          echo "sha=$tip" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        if: steps.pick.outputs.sha != ''
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          # Optional repository variable, only needed if the server's name changes.
+          HEALTH_URL: ${{ vars.SERVER_HEALTH_URL || 'https://stillblade-server.orcavalley.com/health' }}
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: bash deploy/ci-deploy.sh "$SHA"

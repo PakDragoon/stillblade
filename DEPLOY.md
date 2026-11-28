@@ -333,17 +333,7 @@ View Caddy's log (certificate problems show up here):
 docker compose logs -f caddy
 ```
 
-Update to the newest version from GitHub (players in a match are disconnected for a few seconds):
-
-```bash
-git pull
-```
-
-```bash
-docker compose up -d --build
-```
-
-If the update changed the client too, also re-run the client: Cloudflare Pages rebuilds by itself on every push to `main`; with GitHub Pages, re-run the workflow (Part A).
+Updating to the newest version happens by itself: see [Automatic server updates](#automatic-server-updates). To do it by hand (the fallback), see [Updating the server by hand](#updating-the-server-by-hand). The GitHub Pages alternative for the client (Part A) is still updated by running its workflow.
 
 Restart the game server only:
 
@@ -367,9 +357,28 @@ docker image prune -f
 
 #### Releasing a client/server protocol change
 
-Reserve a window with no active matches. The Cloudflare integration publishes the client from `main` automatically, while the game container updates separately. Only merge a protocol-changing release when the server operator is ready to update the container in the same window.
+A merge to `main` now updates both sides by itself: Cloudflare publishes the client within a few minutes, and the [automatic server update](#automatic-server-updates) follows. They do not switch at the same moment. When the message format changed (the number in `shared/protocol-version.json` went up), the two refuse each other in between:
 
-After the merge, on the game VPS:
+- **How long:** a few minutes (the tests, then building on the small server), plus up to 10 minutes if matches are running.
+- **What players see:** a "Game update required" screen saying the page and the server run different versions, with a **Reload game** button. Nothing crashes. A page that was opened before the merge keeps working until the server restarts; a page loaded after Cloudflare published cannot join until the server has restarted.
+- **What they do:** reload the page. If the same screen comes back, the update is still rolling out; try again shortly.
+- **At the restart:** players in a match are disconnected and their page reloads by itself once. Rooms do not survive a restart, so they may then see "Could not reach the game server" or "Room not found" and need to make or join a room again.
+
+So merge a protocol change when nobody is playing, then watch the **Actions** tab until **Deploy game server** is green. If it turns red, players stay locked out until it is fixed: use [the manual steps](#updating-the-server-by-hand).
+
+Cloudflare does not wait for the tests. If they fail on `main`, the new page is published but the server is deliberately left on the old version; fix or revert the change.
+
+After both sides are updated you can check the deployed pair from the project directory on a machine with the repo dependencies installed:
+
+```bash
+node tools/release-smoke.mjs https://stillblade-server.orcavalley.com https://stillblade.orcavalley.com https://stillblade.orcavalley.com/version.json
+```
+
+This checks the client build stamp, server protocol and revision, persistence status and an actual practice-room WebSocket welcome. If they differ, check the Cloudflare deploy revision and the game's container logs. If rolling back, restore the matching client and server releases together (reverting the change on `main` does both). Leave the data volume intact.
+
+#### Updating the server by hand
+
+The fallback for when the automatic update fails, or before it is set up. On the server (Lightsail's **Connect using SSH**, or `ssh` from your PC):
 
 ```bash
 cd ~/stillblade
@@ -380,13 +389,13 @@ SB_COMMIT=$(git rev-parse HEAD) docker compose up -d --build game
 docker compose ps
 ```
 
-After Cloudflare publishes the client, check the deployed pair from the project directory on a machine with the repo dependencies installed:
+Players in a match are disconnected for a few seconds. If a command says `permission denied` about Docker, do [step 1 of the one-time setup](#step-1-let-the-ubuntu-user-use-docker); avoid `sudo`, which can cause the same problem again later.
+
+A change to `deploy/Caddyfile` or to Caddy's part of `deploy/docker-compose.yml` is never applied automatically (the update job prints a warning). Apply it from `~/stillblade/deploy`:
 
 ```bash
-node tools/release-smoke.mjs https://stillblade-server.orcavalley.com https://stillblade.orcavalley.com https://stillblade.orcavalley.com/version.json
+docker compose up -d && docker compose restart caddy
 ```
-
-This checks the client build stamp, server protocol and revision, persistence status and an actual practice-room WebSocket welcome. If they differ, check the Cloudflare deploy revision and the game's container logs. Reloading the page is useful after both sides are updated. If rolling back, restore the matching client and server releases together. Leave the data volume intact.
 
 #### The data folder (package W)
 
@@ -460,6 +469,143 @@ Another server: add `--host user@address` (or set `SB_VPS_HOST`) and, if the fol
 
 ---
 
+## Automatic server updates
+
+### How it works
+
+Every merge or push to `main` updates the game server, as Cloudflare already updates the web page. The steps run on GitHub's computers (the file is `.github/workflows/deploy-server.yml`), and you can watch them under the repository's **Actions** tab:
+
+1. **CI** runs the tests, as before (about a minute). If it fails, nothing is deployed.
+2. **Deploy game server** then logs in to your server and downloads the new code.
+3. It builds the new version while the old one keeps running.
+4. If anyone is in a room, it waits, looking every 30 seconds, for up to 10 minutes. After that it restarts anyway and says so in the log.
+5. It restarts the game server (a few seconds) and checks that `https://stillblade-server.orcavalley.com/health` reports the new version. If it does not within 3 minutes, the job turns **red** and shows the server's last 100 log lines (without players' feedback and error reports, because these logs are public like the repository).
+
+Good to know:
+
+- Every merge restarts the server, even one that only changed documents.
+- It always deploys the newest commit on `main`, only if CI passed for it, and one deploy at a time.
+- There is no automatic undo. To go back, revert the change on `main` (the **Revert** button on the merged pull request, then merge that); the revert deploys like any other change.
+- Edits to `deploy/.env` on the server, and changes to Caddy's settings, are not applied by it (see [Updating the server by hand](#updating-the-server-by-hand)).
+
+### One-time setup
+
+Do this once. It is easiest to do steps 1 to 5 before the workflow is merged into `main`. If it is merged first, **Deploy game server** shows a red cross after each merge, naming what is missing; the running game is not affected.
+
+You will use two windows:
+
+- **The server window:** go to <https://lightsail.aws.amazon.com>, open **Instances**, and on your server press the terminal icon (or open the server and press **Connect using SSH**). A black window opens in the browser. To paste there, try Ctrl+Shift+V or right-click; if neither works, use the clipboard button in the corner of that window.
+- **PowerShell** on your PC.
+
+#### Step 1: let the ubuntu user use Docker
+
+Earlier commands run with `sudo` left files owned by the administrator account, which gives `open /home/ubuntu/.docker/buildx/.lock: permission denied`. The automatic update never uses `sudo`, so fix this. In the **server window**:
+
+```bash
+sudo chown -R ubuntu:ubuntu ~/.docker
+```
+
+```bash
+sudo usermod -aG docker ubuntu
+```
+
+(If the first command says there is no such file, that is fine.) **Close the server window and open it again**, which logs you out and back in. Then check, without `sudo`:
+
+```bash
+cd ~/stillblade && git switch main && git pull --ff-only && cd deploy && docker compose build game && docker compose ps
+```
+
+This downloads the newest code and builds it without restarting anything. It must finish with no `permission denied`, and the last lines list the `game` and `caddy` containers. If `git` reports `permission denied`, run `sudo chown -R ubuntu:ubuntu ~/stillblade/.git` and try again. Do not change the owner of `deploy/data`.
+
+#### Step 2: make a key just for GitHub
+
+This is a new key that only GitHub uses. Do not give GitHub your own key. In **PowerShell**:
+
+```powershell
+ssh-keygen -t ed25519 -f $HOME\.ssh\stillblade_deploy -C stillblade-github-deploy
+```
+
+When it asks for a passphrase, **press Enter twice** to leave it empty (GitHub cannot type one). It makes two files: `stillblade_deploy` (the private half: secret) and `stillblade_deploy.pub` (the public half).
+
+#### Step 3: tell the server to accept that key
+
+In **PowerShell**, copy the public half:
+
+```powershell
+Get-Content $HOME\.ssh\stillblade_deploy.pub | Set-Clipboard
+```
+
+In the **server window**, type the following with what you copied in place of `PASTE_HERE`. Keep the quotes, the word `restrict` and the **two** `>` signs: a single `>` would erase your own key.
+
+```bash
+printf '\n%s\n' 'restrict PASTE_HERE' >> ~/.ssh/authorized_keys
+```
+
+Test it from **PowerShell**. It must list the two containers and ask for no password:
+
+```powershell
+ssh -i $HOME\.ssh\stillblade_deploy -o IdentitiesOnly=yes ubuntu@52.66.56.184 "docker ps"
+```
+
+#### Step 4: get the server's identity line
+
+GitHub uses this to make sure it is talking to your server and not an impostor. In the **server window**:
+
+```bash
+echo "52.66.56.184 $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+```
+
+It prints one line starting `52.66.56.184 ssh-ed25519 AAAA`. Copy the whole line.
+
+#### Step 5: give GitHub the four secrets
+
+On GitHub, open the `stillblade` repository, then **Settings** (the tab at the top of the repository) > **Secrets and variables** (left side) > **Actions** > the **Secrets** tab. For each row press **New repository secret**, type the name exactly, paste the value and press **Add secret**.
+
+| Name | Value |
+|---|---|
+| `DEPLOY_HOST` | `52.66.56.184` |
+| `DEPLOY_USER` | `ubuntu` |
+| `DEPLOY_SSH_KEY` | The whole **private** file. Copy it with the command below, then paste. |
+| `DEPLOY_KNOWN_HOSTS` | The line from step 4. |
+
+```powershell
+Get-Content $HOME\.ssh\stillblade_deploy -Raw | Set-Clipboard
+```
+
+Paste that private key only into this GitHub box: not into a chat, a document or the repository. Afterwards copy some other text, so the key does not stay on the clipboard. GitHub never shows a secret again; to change one, replace it. `DEPLOY_HOST` and the address at the start of `DEPLOY_KNOWN_HOSTS` must be written identically.
+
+Nothing else is needed. (Only if the server's name changes: on the **Variables** tab next to Secrets, add `SERVER_HEALTH_URL` = `https://<the new name>/health`.)
+
+#### Step 6: test it by hand
+
+Once the workflow is on `main`: open the **Actions** tab > **Deploy game server** (left list) > **Run workflow** (button on the right) > branch **main** > the green **Run workflow**. Click the run that appears, then the **deploy** box, to watch it. The first build can take several minutes. A green tick means it worked, and <https://stillblade-server.orcavalley.com/health> then shows a long `commit` equal to the newest commit on `main`.
+
+### When the update fails (red cross)
+
+Open the run and read the red line.
+
+| The message says | What to do |
+|---|---|
+| `Secret ... is not set` | Add that secret (step 5). |
+| `DEPLOY_SSH_KEY is not a usable private key` | Paste all of the file **without** `.pub`. If the key has a passphrase, make a new one (steps 2, 3 and 5). |
+| `Permission denied (publickey)` | The public half is not on the server (step 3), or `DEPLOY_USER` is not `ubuntu`. |
+| `Host key verification failed` or `DEPLOY_KNOWN_HOSTS has no line` | Redo step 4 and replace that secret. Expected after moving to a new server. |
+| `Connection timed out` | Is the server running? In Lightsail, on the server's **Networking** tab, SSH (port 22) must be open to any address, because GitHub's addresses change. |
+| Anything about Docker or `~/.docker` permissions | Step 1. |
+| `After git pull the server is at ...` | If another merge just happened, wait for its run. Otherwise someone changed files in `~/stillblade` on the server; run `git status` there. |
+| `does not report ok with commit` | The new version did not start. Read the log lines in the job, then fix it or revert the change on `main`. |
+| `no space left on device` | On the server run `docker builder prune -f` and `docker image prune -f`, then press **Re-run jobs**. |
+
+After fixing, press **Re-run jobs** on the failed run, or run it by hand as in step 6.
+
+**The key is powerful:** whoever holds it can run anything on the server, and so can anyone who is allowed to change files in the repository. Protect your GitHub account with two-factor authentication. To withdraw the key, run this on the server and delete the `DEPLOY_SSH_KEY` secret:
+
+```bash
+sed -i '/stillblade-github-deploy/d' ~/.ssh/authorized_keys
+```
+
+---
+
 ## Part C: check it works end to end
 
 1. Open `https://stillblade.orcavalley.com` in a browser.
@@ -494,5 +640,5 @@ Another server: add `--host user@address` (or set `SB_VPS_HOST`) and, if the fol
 - **No matchmaking across servers.** Rooms exist only on this one server; there is no lobby service spreading players over several machines.
 - **No accounts.** Players are anonymous; names are not reserved and there is no login, ban list or persistent stats.
 - **No DDoS protection** beyond whatever your VPS provider includes by default. The server has basic per-IP connection limits, but a determined flood can still take it offline.
-- **No automatic deployments.** Updating the server is a manual `git pull` plus `docker compose up -d --build`; updating the client is a manual workflow run.
+- **No automatic rollback.** Updates deploy by themselves (see "Automatic server updates"), but a version that fails to start stays in place until it is reverted on `main` or fixed.
 - **No backups.** The server keeps Caddy's certificates (it can re-issue them) and the data folder (`deploy/data`: feedback, match records, recordings). Copy the data to your PC with `npm run data -- pull` now and then; a lost VPS loses what was not copied.
