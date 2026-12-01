@@ -2,6 +2,8 @@
 
 ## Current playtest release
 
+Trailer Park and Dry Creek received a second visual pass. Trailer Park has modeled vehicle bodies, office roof and glazing, and photo-based material wear. Dry Creek has service-road wear, concrete joints, drainage and electrical detail, and less opaque plant-zone paint. The generated gameplay data matches the prior maps. Low uses seven and eight world draw calls respectively, including the sky. Both tiers were checked in Edge. Integrated GPU frame rate remains unmeasured.
+
 The 12 role-specific workflows are under `.agents/skills` and exposed to Claude under `.claude/skills`. The playtest release pairs protocol 18 client and server builds. The former protocol 17 deployment notes below are historical. Check [DEPLOY.md](DEPLOY.md#releasing-a-clientserver-protocol-change) before merging or deploying a protocol update.
 
 The owner has paused the lab, accounts and leaderboard, grenades and pistol animation replacement. The next map, Dry Creek (an original layout the owner approved as plan draft 4), with real-world heights and realistic desert-outpost art, was reviewed and merged into `main` (one squashed commit) and deployed on 2026-11-28 on the owner's word (see Maps). Test Map 1 was renamed **Training Yard** the same day (display name only; its id stays `greybox`). the APV Courtyard preview branch was deleted 2026-11-28. Later that day the owner merged **Trailer Park** with its realistic art (PR #3), and the game server started **updating itself** from `main` (see What to do next).

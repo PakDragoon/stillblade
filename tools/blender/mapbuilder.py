@@ -526,6 +526,9 @@ def subdivide(b, f):
             else:
                 g = min(1.0, max(0.0, (pt[2] - lv - SKIRT_H) / (GRIME_TOP - SKIRT_H)))
                 m *= GRIME_MUL + (1.0 - GRIME_MUL) * g
+        floor_tint = b.m.floor_tint
+        if floor_tint and axis == 2 and f["sign"] == 1 and key in b.m.floor_surfaces:
+            return tuple(min(1.0, c * m * t) for c, t in zip(tint, floor_tint(it["name"], key, pt)))
         return tuple(min(1.0, c * m) for c in tint)
 
     out = []

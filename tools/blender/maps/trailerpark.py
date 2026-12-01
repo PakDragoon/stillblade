@@ -474,7 +474,7 @@ for k, r in enumerate(CENTRE_L):
 block("n24_box_by_b_south", "inner_wall", (X(297), Y(253), X(323), Y(232)), WALL_H)      # down to the centre L
 block("n24_west_small", "inner_wall", (X(51), Y(261), X(73), Y(238)), WALL_H)             # against the west L
 BUS = (X(574) + HT, Y(291), X(718), Y(262))
-block("n12_school_bus", "vehicle", BUS, BUS_H, tint=(1.0, 0.78, 0.25))
+block("n12_school_bus", "vehicle", BUS, BUS_H, hide=("all",))
 block("n24_post_by_bus", "inner_wall", (X(574) + HT, Y(301), X(587), BUS[1]), WALL_H)
 block("n24_post_north", "inner_wall", (X(652), Y(113), X(658), Y(103)), WALL_H)
 block("n24_ne_small", "inner_wall", (X(798) + HT, Y(319), X(827), Y(298)), WALL_H)
@@ -503,7 +503,7 @@ block("n18_low_box", "crate", (X(423), HOUSE_N + HT, X(483) - HT, YARD_S - HT), 
 wy("house_s_wall_x367", 367, Y(973), HOUSE_S - HT)
 wy("se_wall_x666", 666, HOUSE_STEP + HT, SMALL_ROOM[1])
 block("n24_box_by_van_wall", "inner_wall", (X(646), HOUSE_STEP + HT, X(666) - HT, Y(803)), WALL_H)
-block("n26_van", "vehicle", px_rect(765, 794, 787, 879, 3), VAN_H, tint=(0.62, 0.7, 0.8))
+block("n26_van", "vehicle", px_rect(765, 794, 787, 879, 3), VAN_H, hide=("all",))
 block("n24_se_box_on_wall", "inner_wall", (X(758), Y(963), X(809), Y(942)), WALL_H)
 block("n24_s_box_on_wall", "inner_wall", (X(538), Y(973), X(563), Y(950)), WALL_H)
 block("n24_s_post_a", "inner_wall", (X(662), Y(973), X(669), Y(962)), WALL_H)
@@ -675,12 +675,6 @@ m.floor_rect(H7[2], H7[1], H7[2] + 0.1, H7[3], ROOF6_TOP, YELLOW)
 m.floor_rect(H7[0], H7[3], H7[2], H7[3] + 0.1, ROOF6_TOP, YELLOW)
 m.floor_rect(H7[0], H7[1] - 0.1, H7[2], H7[1], ROOF6_TOP, YELLOW)
 
-# stains and oil spots on the open ground
-STAIN = (0.3, 0.29, 0.27)
-for cx, cy, sx, sy in ((-2.0, -9.0, 1.4, 0.9), (2.5, 12.0, 1.0, 1.3), (-26.0, -3.0, 1.2, 1.1), (16.0, -20.0, 1.5, 0.8),
-                       (-4.0, -30.0, 1.0, 0.9), (24.0, 18.0, 0.9, 0.7), (-6.0, 23.0, 1.1, 0.8), (8.0, -18.0, 0.8, 0.6)):
-    m.floor_rect(cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2, 0.0, STAIN, layer=0)
-
 # =============================================================================================
 # Visual-only detail: copings on thin tall walls (not the walls beside roof 6, where a player stands
 # within reach of their tops, nor the house walls under their roof), ceiling fixtures, wall lamps
@@ -729,6 +723,74 @@ wall_lamp("lamp_defender_spawn", 19.6, Y(30), 0, -1, WARM, 70.0, 3.5)
 wall_lamp("lamp_site_b", X(292), 13.0, -1, 0, (0.62, 0.75, 1.0), 90.0)
 m.point_light((-18.0, 18.0, 1.6), (0.3, 0.5, 1.0), 60.0, 0.5)        # site B, in the pit: blue-ish
 m.point_light((16.8, -4.3, 1.5), (1.0, 0.8, 0.6), 35.0, 0.3)         # passage under hole 7: warm
+
+# Parked vehicles use modeled wheels, glazing and bodywork inside the original cover volumes.
+# Concrete is the neutral tiling texture for painted parts; its tint supplies the body colour.
+for name, kind, colour, flip in (
+    ("n12_school_bus", "bus", (0.94, 0.51, 0.075), True),
+    ("n26_van", "van", (0.55, 0.66, 0.68), False),
+):
+    bounds = by_name[name]
+    ms.vehicle(m, "parked_" + kind, bounds["mn"], bounds["mx"], kind,
+               {"paint": "wall_inner", "metal": "metal"}, colour, flip=flip)
+
+# Rainwater goods and window assemblies give the office silhouette and facade real depth.
+office_face = HOUSE_S - HT
+gutter = (0.28, 0.30, 0.28)
+for k, name in enumerate(("n17_roof_w", "n17_roof_e")):
+    roof = by_name[name]
+    x0, y0, _ = roof["mn"]
+    x1, y1, z = roof["mx"]
+    ms.gable_roof(m, "office_pitched_roof_%d" % k, (x0, y0, z), (x1, y1, z + 0.9),
+                  {"metal": "metal", "wood": "crate"}, 0.92 - k * 0.34,
+                  ov=(0.18 if k == 0 else 0.0, 0.18 if k == 1 else 0.0, 0.17, 0.17),
+                  along="x", tint=(0.62, 0.63, 0.55), gable_tint=(0.73, 0.63, 0.52))
+m.visual("office_south_gutter", "metal",
+         (HOUSE_W - HT, office_face - 0.18, 3.13), (HOUSE_E + HT, office_face - 0.065, 3.23), gutter, lm=0.45)
+for k, x in enumerate((HOUSE_W + 0.19, HOUSE_E - 0.20)):
+    m.wall_rect((x, office_face, 1.11), 1, -1, 0.065, 1.81, gutter)
+    ms.cylinder(m, "office_downpipe_%d" % k, "metal", (x, office_face - 0.035, 2.59),
+                0.039, 1.12, "z", 6, gutter, 0.3)
+for k, x in enumerate((X(452), X(552), X(652))):
+    m.visual("office_glass_%d" % k, "metal", (x - 0.42, office_face - 0.024, 1.24),
+             (x + 0.42, office_face, 2.03), (0.12, 0.20, 0.20), lm=0.45)
+    for j, (left, right) in enumerate(((-0.46, -0.40), (-0.025, 0.025), (0.40, 0.46))):
+        m.visual("office_frame_%d_%d" % (k, j), "wall_inner", (x + left, office_face - 0.065, 1.2),
+                 (x + right, office_face + 0.003, 2.07), (0.64, 0.62, 0.53), lm=0.3)
+    for j, z in enumerate((1.20, 2.02)):
+        m.visual("office_sill_%d_%d" % (k, j), "wall_inner", (x - 0.48, office_face - 0.061, z),
+                 (x + 0.48, office_face + 0.004, z + 0.055), (0.70, 0.67, 0.58), lm=0.3)
+
+for k, name in enumerate(("n19_trailer_west", "n19_trailer_east")):
+    if k == 0:
+        solid = next(v for v in m.visuals if v["name"] == name)
+        cx, cy, _ = solid["centre"]
+        length, width = 52.8 * S, 19.7 * S
+        yaw = -12.0
+    else:
+        solid = by_name[name]
+        x0, y0, _ = solid["mn"]
+        x1, y1, _ = solid["mx"]
+        cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+        length, width, yaw = x1 - x0, y1 - y0, 0.0
+    # Low-profile aluminum cap, roof vent and shadow seam on both prefab shells.
+    for detail, l, w, z0, z1, tint in (
+        ("cap", length - 0.06, width - 0.035, 1.775, 1.84, (0.67, 0.66, 0.55)),
+        ("vent", 0.43, 0.36, 1.84, 1.97, (0.51, 0.50, 0.44)),
+        ("vent_lid", 0.49, 0.41, 1.97, 2.015, (0.73, 0.72, 0.66)),
+    ):
+        m.visual("prefab_%d_%s" % (k, detail), "wall_inner",
+                 (cx - l / 2, cy - w / 2, z0), (cx + l / 2, cy + w / 2, z1), tint, yaw=yaw, lm=0.35)
+
+# Surface-mounted utility run over the Pump House entrance. It clears the full doorway.
+pump_face = A_W - HT
+m.visual("pump_cable_tray", "metal", (pump_face - 0.13, E25[0] - 1.1, 3.27),
+         (pump_face + 0.002, E25[1] + 1.1, 3.36), gutter, lm=0.42)
+for k, y in enumerate((E25[0] - 0.83, E25[1] + 0.80)):
+    m.visual("pump_junction_%d" % k, "metal", (pump_face - 0.16, y - 0.16, 2.76),
+             (pump_face + 0.003, y + 0.16, 3.07), (0.53, 0.56, 0.52), lm=0.45)
+    ms.cylinder(m, "pump_conduit_%d" % k, "metal", (pump_face - 0.065, y, 3.18),
+                0.025, 0.23, "z", 6, gutter, 0.2)
 
 m.sample_spots = [
     ("ground sunlit (A yard)", (3.0, -8.0, 0.0), 2, 1),
