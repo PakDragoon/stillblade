@@ -27,6 +27,7 @@ can mount as 1.16 m from the ground and 2.16 m from a 1.0 m box, so it is reacha
 box, and the passage under it is 1.9 m clear (standing room, no jumping).
 """
 
+from math import cos, exp, sin
 from mapkit import MapDef
 import mapshapes as shapes
 
@@ -97,8 +98,8 @@ m.floor_surfaces = {"dc_ground", "dc_concrete"}
 m.varied_surfaces = {"dc_wood", "dc_fabric"}
 m.paint_surface = "dc_concrete"
 m.sun_scale = 0.46
-m.sun_warmth = (1.0, 0.9, 0.72)        # a warm desert sun
-m.sky_fill_tint = (1.12, 1.0, 0.84)
+m.sun_warmth = (1.0, 0.94, 0.84)
+m.sky_fill_tint = (1.04, 1.0, 0.95)
 m.lightmap_size = 4096
 m.samples = 1024
 m.max_glb_bytes = 3 * 1024 * 1024
@@ -113,6 +114,27 @@ def AX(x):
 
 def AY(y):
     return 40.0 - y
+
+
+def floor_tint(name, surface, point):
+    """Compacted service roads, windblown shoulders and worn concrete, in plan metres."""
+    x, y = point[0] + 40.0, 40.0 - point[1]
+    if surface == "dc_ground":
+        west_road = exp(-((x - 10.0 - 1.2 * sin(y * 0.19)) / 3.6) ** 4)
+        east_road = exp(-((x - 68.0 - 1.8 * cos(y * 0.11)) / 4.8) ** 4)
+        cross_road = exp(-((y - 64.0 - 2.6 * sin(x * 0.065)) / 4.3) ** 4)
+        traffic = max(west_road, east_road, cross_road) * (0.84 + 0.16 * sin(x * 0.8 + y * 0.42))
+        drift = 0.5 + 0.5 * sin(x * 0.54 + cos(y * 0.47)) * cos(y * 0.61 + sin(x * 0.28))
+        return (0.98 - 0.25 * traffic - 0.13 * drift,
+                0.98 - 0.21 * traffic - 0.12 * drift,
+                0.96 - 0.12 * traffic - 0.18 * drift)
+    if name.startswith(("m_parade_slab", "w_motor_pool_slab", "d_spawn_pad", "b_basin_floor")):
+        wear = 0.5 + 0.5 * sin(x * 0.59 + cos(y * 0.53)) * cos(y * 0.62)
+        return (0.99 - 0.17 * wear, 0.98 - 0.21 * wear, 0.95 - 0.25 * wear)
+    return (1.0, 1.0, 1.0)
+
+
+m.floor_tint = floor_tint
 
 
 def rect(name, category, x0, y0, x1, y1, z0, z1, tint=None, hide=()):
@@ -556,20 +578,47 @@ m.route_gates = {
 # Paint: site markings and letters (Test Map 1's style)
 # =================================================================================================
 PAINT = {
-    "A": dict(line=(0.95, 0.10, 0.07), fill=(0.62, 0.44, 0.42)),
-    "B": dict(line=(0.09, 0.27, 1.0), fill=(0.42, 0.48, 0.66)),
+    "A": dict(line=(0.85, 0.16, 0.10)),
+    "B": dict(line=(0.11, 0.32, 0.78)),
 }
-LINE_W = 0.25
+LINE_W = 0.18
 for name, (x0, y0), (x1, y1), z in m.sites:
     p = PAINT[name]
-    m.floor_rect(x0, y0, x1, y1, z, p["fill"], layer=0)
     m.floor_rect(x0, y0, x1, y0 + LINE_W, z, p["line"])
     m.floor_rect(x0, y1 - LINE_W, x1, y1, z, p["line"])
     m.floor_rect(x0, y0 + LINE_W, x0 + LINE_W, y1 - LINE_W, z, p["line"])
     m.floor_rect(x1 - LINE_W, y0 + LINE_W, x1, y1 - LINE_W, z, p["line"])
-    m.hazard_band(x0 + LINE_W, y0 + LINE_W, x1 - LINE_W, y1 - LINE_W, z, p["line"], width=0.3, stripe=0.22, gap=0.3)
+    m.hazard_band(x0 + LINE_W, y0 + LINE_W, x1 - LINE_W, y1 - LINE_W, z, p["line"], width=0.22, stripe=0.22, gap=0.4)
 m.floor_text("A", (AX(33.5), AY(14.0)), 0.0, 2.0, PAINT["A"]["line"], up=(0, 1), stroke=0.2)
 m.floor_text("B", (AX(66.0), AY(46.2)), BASIN, 1.8, PAINT["B"]["line"], up=(0, 1), stroke=0.2)
+
+
+def floor_detail(x0, y0, x1, y1, z, colour, layer=0):
+    m.floor_rect(AX(x0), AY(y1), AX(x1), AY(y0), z, colour, layer)
+
+
+# Slab joints and patched sections follow the actual limits of the yard pavement.
+SEALANT = (0.28, 0.27, 0.24)
+ROAD_PAINT = (0.61, 0.56, 0.41)
+for x in (28.7, 34.2, 39.7, 44.7):
+    floor_detail(x - 0.023, 50.15, x + 0.023, 56.94, 0.0, SEALANT)
+for y in (51.7, 54.65):
+    floor_detail(26.2, y - 0.022, 45.8, y + 0.022, 0.0, SEALANT, layer=1)
+for x in (27.8, 31.85, 35.90, 39.95, 44.0):
+    floor_detail(x - 0.048, 50.20, x + 0.048, 52.63, 0.0, ROAD_PAINT, layer=2)
+for x0, x1 in ((28.1, 31.40), (32.1, 35.60), (36.3, 39.60), (40.3, 43.62)):
+    floor_detail(x0, 52.54, x1, 52.63, 0.0, ROAD_PAINT, layer=2)
+
+# Recessed storm grates run along the basin's west edge as shallow surface detail.
+for start, end in ((42.55, 46.55), (51.40, 53.15), (55.92, 57.74)):
+    floor_detail(60.50, start, 60.90, end, BASIN, (0.34, 0.34, 0.30))
+    floor_detail(60.54, start + 0.04, 60.86, end - 0.04, BASIN, (0.12, 0.13, 0.12), layer=1)
+    for i in range(int((end - start - 0.13) / 0.16)):
+        y = start + 0.11 + i * 0.16
+        floor_detail(60.56, y, 60.84, y + 0.036, BASIN, (0.44, 0.45, 0.40), layer=2)
+for x in (63.15, 68.85):
+    floor_detail(x - 0.021, 42.28, x + 0.021, 57.68, BASIN, SEALANT)
+
 SIGN = (0.84, 0.82, 0.76)
 # wall signs: (letter, plan x, plan y, axis, sign) on the outside faces of the walls players come in by
 for letter, px, py, axis, sign in (("A", 21.0 - HT, 17.0, 0, -1),     # barrack west wall, south of door 22
@@ -615,13 +664,6 @@ yellow_edge(H10[2], H10[1], H10[2] + 0.1, H10[3], LOW_ROOF_TOP)
 yellow_edge(H10[0], H10[1] - 0.1, H10[2], H10[1], LOW_ROOF_TOP)
 yellow_edge(H10[0], H10[3], H10[2], H10[3] + 0.1, LOW_ROOF_TOP)
 yellow_edge(21.0 - HT, BETWEEN[0] + 0.05, 21.0 - HT + 0.1, BETWEEN[1] - 0.05, LOW_ROOF_TOP)
-
-# oil stains on the concrete pads and the sand (plan metres: centre, size)
-STAIN = (0.26, 0.24, 0.21)
-for cx, cy, sx, sy in ((9.0, 48.0, 1.4, 0.9), (37.0, 55.0, 1.0, 1.3), (60.0, 30.0, 1.2, 1.1), (28.0, 63.0, 1.5, 0.8),
-                       (50.0, 18.0, 1.0, 0.9), (15.0, 40.0, 0.9, 0.7), (40.0, 76.0, 1.1, 0.8), (70.0, 68.0, 0.8, 0.6),
-                       (7.5, 37.5, 1.6, 1.1), (13.5, 57.0, 1.2, 0.9), (52.0, 26.0, 1.3, 0.8), (27.0, 41.0, 0.9, 0.9)):
-    m.floor_rect(AX(cx - sx / 2), AY(cy + sy / 2), AX(cx + sx / 2), AY(cy - sy / 2), 0.0, STAIN, layer=0)
 
 # =================================================================================================
 # Art (stage 2): the models. Every model fills its object's collision box (hidden, so only the model shows)
@@ -846,13 +888,19 @@ WIN_GLASS, WIN_FRAME = (0.09, 0.11, 0.13), (0.8, 0.78, 0.72)
 
 
 def window(x, y, axis, sign, z0=1.25, z1=2.05, w=1.0):
-    """A window painted on a wall face at plan (x, y): frame then glass."""
+    """Closed glazing with trim, worn upper panes and a darker lower reflection."""
     if axis == 0:
         face_paint(x, y - w / 2, x, y + w / 2, 0, sign, z0, z1, WIN_FRAME, 0)
         face_paint(x, y - w / 2 + 0.07, x, y + w / 2 - 0.07, 0, sign, z0 + 0.07, z1 - 0.07, WIN_GLASS, 1)
+        for a, b in ((-w / 2 + 0.10, -0.021), (0.021, w / 2 - 0.10)):
+            face_paint(x, y + a, x, y + b, 0, sign, z0 + (z1 - z0) * 0.43, z1 - 0.10, (0.22, 0.28, 0.29), 2)
+        face_paint(x, y - 0.021, x, y + 0.021, 0, sign, z0 + 0.07, z1 - 0.07, WIN_FRAME, 2)
     else:
         face_paint(x - w / 2, y, x + w / 2, y, 1, sign, z0, z1, WIN_FRAME, 0)
         face_paint(x - w / 2 + 0.07, y, x + w / 2 - 0.07, y, 1, sign, z0 + 0.07, z1 - 0.07, WIN_GLASS, 1)
+        for a, b in ((-w / 2 + 0.10, -0.021), (0.021, w / 2 - 0.10)):
+            face_paint(x + a, y, x + b, y, 1, sign, z0 + (z1 - z0) * 0.43, z1 - 0.10, (0.22, 0.28, 0.29), 2)
+        face_paint(x - 0.021, y, x + 0.021, y, 1, sign, z0 + 0.07, z1 - 0.07, WIN_FRAME, 2)
 
 
 def door(x, y, axis, sign, w=1.0, h=2.1, colour=(0.36, 0.4, 0.34)):
@@ -1137,6 +1185,22 @@ wall_lamp("lamp_gen_shed", 65.0, 72.0, 0, -1, SODIUM, 55.0, 2.7)
 wall_lamp("lamp_pump", 23.0, 72.0, 0, -1, SODIUM, 45.0, 2.7)
 m.point_light((AX(66.0), AY(53.0), BASIN + 2.6), (1.0, 0.8, 0.6), 50.0, 0.5)       # Site B, in the basin
 m.point_light((AX(32.0), AY(20.0), 1.5), (1.0, 0.8, 0.6), 35.0, 0.3)               # the passage under hole 10
+
+# Cable ladders take power from the gantry past the transformer yard, above the traffic envelope.
+vis("gantry_cable_run", "dc_paint", 76.63, 37.0, 76.80, 58.5, GANTRY_UNDER - 0.18, GANTRY_UNDER - 0.10, DARK_STEEL)
+for k, y in enumerate((38.0, 41.0, 44.0, 47.0, 50.0, 53.0, 56.0, 58.0)):
+    vis("gantry_cable_hanger_%d" % k, "dc_paint", 76.58, y - 0.032, 76.84, y + 0.032,
+        GANTRY_UNDER - 0.20, GANTRY_UNDER, (0.53, 0.52, 0.46))
+
+# Visible from the south approach and A Long, the north barrack's extractor and power drop.
+vis("barrack_extract_body", "dc_paint", 20.67, 15.74, 21.0 - HT, 16.46, 2.58, 3.09, (0.60, 0.60, 0.54))
+vis("barrack_extract_recess", "dc_paint", 20.65, 15.79, 20.67, 16.41, 2.62, 3.04, DARK_STEEL)
+for k in range(5):
+    z = 2.65 + k * 0.079
+    vis("barrack_extract_louver_%d" % k, "dc_paint", 20.62, 15.81, 20.66, 16.39, z, z + 0.026,
+        (0.64, 0.62, 0.55))
+shapes.cylinder(m, "barrack_extract_conduit", "dc_paint", (AX(20.82), AY(16.60), 2.96),
+                0.027, 0.45, "z", 6, DARK_STEEL, 0.2)
 
 m.sample_spots = [
     ("ground sunlit (parade ground)", (AX(38.0), AY(55.0), 0.0), 2, 1),

@@ -222,6 +222,7 @@ class MapDef:
         self.noise_amp = {}      # surface -> large-scale brightness variation amplitude
         self.wall_surfaces = set()   # surfaces that get skirting / grime / coping bands
         self.floor_surfaces = {"floor"}   # surfaces cut into sub-quads for large-scale variation
+        self.floor_tint = None   # optional (box name, surface, point) -> RGB multiplier on top faces
         self.varied_surfaces = {"crate"}  # surfaces whose boxes vary a little in brightness/warmth
         self.paint_surface = "floor"      # albedo texture under the paint decals
         self.spawns = {"ghosts": [], "defenders": []}   # ((x, y, z), engine yaw degrees)

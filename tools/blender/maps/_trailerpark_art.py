@@ -10,6 +10,9 @@ SIZE = (2048, 2048)
 GUTTER = 8
 ASPHALT = "asphalt_floor_diff_1k.jpg"
 GRAVEL = "gravel_concrete_04_diff_1k.jpg"
+WOOD = "raw_plank_wall_diff_1k.jpg"
+CONCRETE = "concrete_wall_004_diff_1k.jpg"
+METAL = "green_metal_rust_diff_1k.jpg"
 SLOTS = {
     "yard": (0, 0, 1024, 1024),
     "west": (1024, 0, 1024, 320),
@@ -77,7 +80,7 @@ def attach(m):
     def route_uv(slot, u, v):
         return atlas_uv("route_" + slot, u, v)
 
-    return dict(file="tex_trailerpark.webp", sources=(ASPHALT, GRAVEL), regions=specs,
+    return dict(file="tex_trailerpark.webp", sources=(ASPHALT, GRAVEL, WOOD, CONCRETE, METAL), regions=specs,
                 face_uv=lambda name, face: finishes.face_uv(name, face, route_uv),
                 pixels=lambda source: atlas_pixels(specs, source))
 
@@ -223,6 +226,17 @@ def atlas_pixels(specs, source):
     atlas = np.full((SIZE[1], SIZE[0], 3), 0.45)
     rng = np.random.default_rng(4509)
     asphalt_image, gravel_image = source(ASPHALT), source(GRAVEL)
+    finishes_by_material = {
+        WOOD: ("fence", "house", "trailers", "cover", "jamb", "crate"),
+        CONCRETE: ("block", "brick", "cap", "lip", "bank", "drain", "stairs"),
+        METAL: ("west", "teal", "red", "roof", "metal", "catwalk", "trailer_a", "trailer_b", "trailer_end", "apv"),
+    }
+    patina = {}
+    for material, slots in finishes_by_material.items():
+        grey = source(material).mean(axis=2)
+        variation = np.clip(grey / grey.mean() - 1, -0.68, 0.54)
+        for name in slots:
+            patina[name] = variation
     done = set()
 
     def insert(slot, coords, render):
@@ -231,6 +245,11 @@ def atlas_pixels(specs, source):
         x, z = np.meshgrid(np.linspace(x0, x1, w - 2 * GUTTER), np.linspace(z0, z1, h - 2 * GUTTER))
         grain = np.clip(rng.normal(0, 0.018, x.shape), -0.050, 0.050)
         pixels = render(x, z, grain)
+        name = slot.removeprefix("route_")
+        if name in patina:
+            # Retain the authored paint colours and lettering while giving worn faces real grain.
+            detail = repeat(patina[name], x + z * 0.026, z, 0.64 if slot.startswith("route_") else 2.1)
+            pixels *= (1 + 0.43 * detail)[..., None]
         atlas[py:py + h, px:px + w] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
 
     for spec in specs:

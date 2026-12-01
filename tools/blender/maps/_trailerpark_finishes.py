@@ -134,6 +134,20 @@ def land(x, y, grain, asphalt, gravel, mix, repeat):
     roads += 0.24 * np.sin(4.8 * x + 7.8 * y) + grain * 6
     base = mix(dirt, aggregate, np.clip(1.0 - (roads - 0.35) * 0.35 + grain * 6, 0.22, 1))
     base = mix(base, tarmac, np.clip(0.35 - roads, 0, 1))
+    # Dust gathers at the shoulder; tires darken the two paths through the loose aggregate.
+    track = np.minimum.reduce([
+        abs(abs(x + 25 - 0.8 * np.sin(y * 0.17)) - 0.82),
+        abs(abs(x - 24.9) - 0.81),
+        abs(abs(y - 28.4 + 1.1 * np.sin(x * 0.19)) - 0.87),
+        abs(abs(y + 28.5 + 0.8 * np.cos(x * 0.17)) - 0.82),
+    ])
+    wear = np.exp(-((track / 0.28) ** 2)) * (0.52 + 0.28 * np.sin(x * 0.72 + y * 0.47))
+    base *= (1 - 0.22 * wear)[..., None]
+    shoulder_dust = np.exp(-(((roads - 0.55) / 0.62) ** 2)) * (0.12 + grain * 2)
+    base = mix(base, np.array((0.47, 0.415, 0.32)), shoulder_dust)
+    for cx, cy, sx, sy in ((2.5, 12.0, 1.0, 1.3), (16.0, -20.0, 1.5, 0.8), (8.0, -18.0, 0.8, 0.6)):
+        stain = np.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2) * (3.5 + grain * 25))
+        base *= (1 - 0.42 * stain)[..., None]
     repairs = np.sin(x * 0.61 + 1.6 * np.sin(y * .22)) * np.cos(y * .69) - 0.81
     base = mix(base, tarmac * .70, np.clip(repairs * 13, 0, .68) * (roads < -.13))
     road_edge = np.abs(e_road + .44) < .06
@@ -205,11 +219,6 @@ def appearance(slot, x, z, grain, paint, rect, mix, letter):
         if slot in ("teal", "red"):
             rgb = mix(rgb, np.array((.55,.55,.49)) + (.037*np.sin(x*290)+weather)[...,None], (z > .625).astype(float))
             box(0,.605,1,.626,(.33,.35,.30))
-        if slot == "house":
-            for cx in (.3, .73):
-                box(cx-.04,.47,cx+.04,.72,(.34,.29,.24))
-                box(cx-.034,.49,cx+.034,.70,(.47,.39,.28))
-                rgb[rect(x,z,cx-.03,.50,cx+.03,.69)] -= ((z[rect(x,z,cx-.03,.50,cx+.03,.69)] * 85)%1 < .24)[...,None]*.095
         box(0,0,1,.075,(.35,.33,.29))
     elif slot in ("block", "brick", "bank", "drain"):
         courses = 10 if slot == "brick" else 5
