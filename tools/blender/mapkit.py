@@ -300,6 +300,15 @@ class MapDef:
                                  half=half, axes=(ax, ay, az), corners=corners, hide=tuple(hide), lm=float(lm), under=bool(under)))
         return name
 
+    def visual_mesh(self, name, surface, faces, tint=None, lm=1.0):
+        """Convex planar faces in world metres, wound counterclockwise from outside."""
+        faces = tuple(tuple(tuple(float(c) for c in p) for p in face) for face in faces)
+        points = [p for face in faces for p in face]
+        mn = tuple(min(p[i] for p in points) for i in range(3))
+        mx = tuple(max(p[i] for p in points) for i in range(3))
+        self.visuals.append(dict(name=name, surface=surface, mn=mn, mx=mx, tint=tint, faces=faces, lm=float(lm)))
+        return name
+
     def flight(self, name, x0, x1, y0, direction, z0, z1, rise, tread, axis="y", base=None, category="stairs",
                hide=()):
         """A straight stair of box steps climbing from floor z0 to floor z1.
@@ -888,6 +897,34 @@ def obb_overlaps_aabb(v, amn, amx, eps=1e-6):
     return True
 
 
+def mesh_overlaps_aabb(faces, mn, mx, eps=1e-6):
+    """Separating axes of each planar polygon and the player hull."""
+    def cross(a, b):
+        return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+    world = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    centre = tuple((a + b) / 2 for a, b in zip(mn, mx))
+    half = tuple((b - a) / 2 for a, b in zip(mn, mx))
+    for face in faces:
+        if any(max(p[i] for p in face) <= mn[i] + eps or min(p[i] for p in face) >= mx[i] - eps
+               for i in range(3)):
+            continue
+        edges = [tuple(b - a for a, b in zip(p, q)) for p, q in zip(face, face[1:] + face[:1])]
+        relative = [tuple(a - b for a, b in zip(p, centre)) for p in face]
+        axes = [cross(edges[0], edges[1])] + [cross(edge, axis) for edge in edges for axis in world]
+        for axis in axes:
+            length = math.sqrt(sum(c * c for c in axis))
+            if length <= eps:
+                continue
+            radius = sum(h * abs(c) for h, c in zip(half, axis)) - eps * length
+            projections = [sum(a * b for a, b in zip(p, axis)) for p in relative]
+            if min(projections) >= radius or max(projections) <= -radius:
+                break
+        else:
+            return True
+    return False
+
+
 
 # ---------------------------------------------------------------------------------------------
 # Worst-case reach (perches), jump eyes and the extra sightline passes
@@ -1301,7 +1338,7 @@ def verify(m, log=print):
                sum(1 for c in cs if c < HEADROOM - 1e-6), HEADROOM, min(cs) if cs else 0.0, zn["clearance"], crouch_spots))
 
     # Visual-only geometry must stay out of the space players occupy (a crouched hull on crouch-only
-    # spots; oriented boxes are tested exactly).
+    # spots; oriented boxes and mesh faces use separating axes).
     if m.visuals:
         vgrid = Grid2D([(v["mn"], v["mx"]) for v in m.visuals], 2.0)
         clipping = set()
@@ -1312,9 +1349,14 @@ def verify(m, log=print):
             top = z + (HULL_H_CROUCHED if n in g.crouch_only else 1.95)
             for i in vgrid.query(x - h, y - h, x + h, y + h):
                 v = m.visuals[i]
-                if overlap3((x - h, y - h, z), (x + h, y + h, top), v["mn"], v["mx"]):
-                    if not v.get("obb") or obb_overlaps_aabb(v, (x - h, y - h, z), (x + h, y + h, top)):
-                        clipping.add(v["name"])
+                mn, mx = (x - h, y - h, z), (x + h, y + h, top)
+                if not overlap3(mn, mx, v["mn"], v["mx"]):
+                    continue
+                if "faces" in v and not mesh_overlaps_aabb(v["faces"], mn, mx):
+                    continue
+                if v.get("obb") and not obb_overlaps_aabb(v, mn, mx):
+                    continue
+                clipping.add(v["name"])
         if clipping:
             errors.append("visual-only boxes intrude into player space: %s" % sorted(clipping)[:12])
         log("%s visual-only boxes: %d, %d intrude into player space" % (tag, len(m.visuals), len(clipping)))

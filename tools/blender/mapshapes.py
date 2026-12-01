@@ -534,8 +534,7 @@ def hesco(m, name, mn, mx, S, cell=1.0, fill=None):
 
 
 def twall_row(m, name, mn, mx, S, panel=1.25, tint=None):
-    """A row of concrete T-walls filling the box: each panel a stem on a foot as wide as the box, a narrower top,
-    and a dark joint between panels set back from the faces."""
+    """Precast concrete barriers with a flared foot, sloping shoulders and eased top edges."""
     F = Frame(m, name, mn, mx)
     L, W, H = F.L, F.W, F.H
     c = S["concrete"]
@@ -547,11 +546,16 @@ def twall_row(m, name, mn, mx, S, panel=1.25, tint=None):
     for k in range(n):
         u0, u1 = k * pw + 0.012, (k + 1) * pw - 0.012
         tt = tint or (0.95 + 0.06 * ((k * 7) % 3 - 1) * 0.5,) * 3
-        F.box(c, u0, u1, 0.0, W, 0.0, foot_h, tt)
-        F.box(c, u0, u1, v0, W - v0, foot_h, H - 0.08, tt)
-        F.box(c, u0 + 0.03, u1 - 0.03, v0 + 0.04, W - v0 - 0.04, H - 0.08, H, tt, 0.4)
+        erosion = min(0.035, W * 0.1)
+        profiles = ((0.0, erosion, 0.012), (0.11, 0.0, 0.0), (foot_h, v0, 0.0),
+                    (H - 0.08, v0, 0.0), (H, v0 + erosion, 0.033))
+        rings = [tuple(F.world(u, v, z) for u, v in
+                       ((u0 + end, inset), (u0 + end, W - inset), (u1 - end, W - inset), (u1 - end, inset)))
+                 for z, inset, end in profiles]
+        m.visual_mesh(f"{name}_panel_{k}", c, loft_faces(rings), tt, lm=0.72)
         if k:
-            F.box(c, k * pw - 0.012, k * pw + 0.012, 0.05, W - 0.05, 0.0, H - 0.1, (0.35, 0.35, 0.34), 0.15)
+            F.box(c, k * pw - 0.012, k * pw + 0.012, v0 + 0.03, W - v0 - 0.03, 0.0, H - 0.1,
+                  (0.35, 0.35, 0.34), 0.15)
     return F
 
 
@@ -618,6 +622,28 @@ def ibc_stack(m, name, mn, mx, S, levels=2):
             F.box(p, 0.0, t, t, W - t, zz, zz + 0.04, cage, 0.15)
             F.box(p, L - t, L, t, W - t, zz, zz + 0.04, cage, 0.15)
     return F
+
+
+def loft_faces(rings, caps=(False, True), planar_sides=False):
+    """Connect counterclockwise sections. Keep sides as quads when corresponding edges are parallel."""
+    faces = []
+    for low, high in zip(rings, rings[1:]):
+        for i in range(len(low)):
+            j = (i + 1) % len(low)
+            if planar_sides:
+                faces.append((low[i], low[j], high[j], high[i]))
+            else:
+                faces.extend(((low[i], low[j], high[j]), (low[i], high[j], high[i])))
+    for include, ring in zip(caps, (tuple(reversed(rings[0])), rings[-1])):
+        if include:
+            centre = tuple(sum(p[i] for p in ring) / len(ring) for i in range(3))
+            faces.extend((centre, a, b) for a, b in zip(ring, ring[1:] + ring[:1]))
+    return faces
+
+
+def cut_corners(hx, hy, radius):
+    return ((-hx + radius, -hy), (hx - radius, -hy), (hx, -hy + radius), (hx, hy - radius),
+            (hx - radius, hy), (-hx + radius, hy), (-hx, hy - radius), (-hx, -hy + radius))
 
 
 def gable_roof(m, name, mn, mx, S, rise, ov=(0.3, 0.3, 0.3, 0.3), along=None, tint=(0.8, 0.8, 0.78),

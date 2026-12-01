@@ -2,7 +2,7 @@
 
 ## Current playtest release
 
-Trailer Park and Dry Creek received a second visual pass. Trailer Park has modeled vehicle bodies, office roof and glazing, and photo-based material wear. Dry Creek has service-road wear, concrete joints, drainage and electrical detail, and less opaque plant-zone paint. The generated gameplay data matches the prior maps. Low uses seven and eight world draw calls respectively, including the sky. Both tiers were checked in Edge. Integrated GPU frame rate remains unmeasured.
+Trailer Park and Dry Creek have weathered surfaces and modeled details. The latest geometry pass gives Trailer Park rounded camper shells and a tree line, and gives Dry Creek sloped precast barriers, a fabric canopy and exterior ridges. The generated gameplay data matches the prior maps. Low uses seven and eight world draw calls respectively, including the sky. Both tiers were checked in Edge. Integrated GPU frame rate remains unmeasured.
 
 The 12 role-specific workflows are under `.agents/skills` and exposed to Claude under `.claude/skills`. The playtest release pairs protocol 18 client and server builds. The former protocol 17 deployment notes below are historical. Check [DEPLOY.md](DEPLOY.md#releasing-a-clientserver-protocol-change) before merging or deploying a protocol update.
 
