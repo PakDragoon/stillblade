@@ -42,6 +42,7 @@ import os
 import time
 
 import bpy
+from mathutils import Vector
 
 import mapkit
 
@@ -134,7 +135,9 @@ class Build:
         for v in m.visuals:
             it = dict(name=v["name"], key=v["surface"], mn=v["mn"], mx=v["mx"], tint=v["tint"], hide=(),
                       lm=v.get("lm", 1.0))
-            if v.get("obb"):        # oriented (turned) box: own faces, never hides another face
+            if "faces" in v:
+                it["faces"] = v["faces"]
+            elif v.get("obb"):      # oriented (turned) box: own faces, never hides another face
                 it.update(obb=True, corners=v["corners"], obb_hide=v["hide"], under=v.get("under", False))
             self.items.append(it)
         # Invisible collision volumes (hide "all") are neither drawn nor occluders.
@@ -231,12 +234,32 @@ def obb_faces(it, idx):
     return faces, hidden
 
 
+def mesh_faces(it, idx):
+    for pts in it["faces"]:
+        origin = Vector(pts[0])
+        edge = Vector(pts[1]) - origin
+        cross = edge.cross(Vector(pts[2]) - origin)
+        if cross.length <= EPS:
+            raise ValueError("degenerate mesh face in %s" % it["name"])
+        n = cross.normalized()
+        u = edge.normalized()
+        v = n.cross(u)
+        uv = [(u.dot(Vector(p) - origin), v.dot(Vector(p) - origin)) for p in pts]
+        u0, v0 = min(x for x, y in uv), min(y for x, y in uv)
+        w, h = max(x for x, y in uv) - u0, max(y for x, y in uv) - v0
+        axis = max(range(3), key=lambda i: abs(n[i]))
+        sign = 1 if n[axis] > 0 else -1
+        yield dict(pts=pts, axis=axis, sign=sign, key=it["key"], item=idx, top=it["mx"][2],
+                   w=face_density(it, pts, axis, sign), obb=True, island_size=(w, h),
+                   island_uv=[((x - u0) / w, (y - v0) / h) for x, y in uv])
+
+
 def collect_faces(b):
     """All visible box faces: list of dicts {pts, axis, sign, key, item, top}."""
     far = ((1e9, 1e9, 1e9), (1e9, 1e9, 1e9))        # oriented boxes take no part in hiding faces
-    solids = [far if it.get("obb") else (it["mn"], it["mx"]) for it in b.items]
-    if any(it.get("obb") for it in b.items):
-        real = [i for i, it in enumerate(b.items) if not it.get("obb")]
+    solids = [far if it.get("obb") or "faces" in it else (it["mn"], it["mx"]) for it in b.items]
+    if any(s is far for s in solids):
+        real = [i for i, s in enumerate(solids) if s is not far]
         grid = mapkit.Grid2D([solids[i] for i in real], 2.0)
         grid.buckets = {k: [real[j] for j in v] for k, v in grid.buckets.items()}
     else:
@@ -246,6 +269,9 @@ def collect_faces(b):
     map_mx = [max(s[1][i] for s in box_solids) for i in range(3)]
     faces, hidden = [], 0
     for idx, it in enumerate(b.items):
+        if "faces" in it:
+            faces.extend(mesh_faces(it, idx))
+            continue
         if it.get("obb"):
             fs, hd = obb_faces(it, idx)
             faces.extend(fs)
@@ -332,10 +358,13 @@ def pack_lightmap(faces, size):
     pad = LIGHTMAP_PAD
 
     def dims(f, d):
-        p = f["pts"]
+        if "island_size" in f:
+            w, h = f["island_size"]
+        else:
+            p = f["pts"]
+            w, h = dist(p[0], p[1]), dist(p[0], p[3])
         d *= f.get("w", 1.0)
-        return (max(1, int(math.ceil(dist(p[0], p[1]) * d - 1e-9))),
-                max(1, int(math.ceil(dist(p[0], p[3]) * d - 1e-9))))
+        return (max(1, int(math.ceil(w * d - 1e-9))), max(1, int(math.ceil(h * d - 1e-9))))
 
     lo, hi, best = 1.0, float(size), None
     for _ in range(22):
@@ -354,7 +383,10 @@ def pack_lightmap(faces, size):
         w, h = dims(f, density)
         x, y, rot = placed[i]
         ox, oy = x + pad, y + pad
-        if not rot:
+        if "island_uv" in f:
+            corners = [(ox + v * h, oy + u * w) if rot else (ox + u * w, oy + v * h)
+                       for u, v in f["island_uv"]]
+        elif not rot:
             corners = [(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]
         else:
             corners = [(ox, oy), (ox, oy + w), (ox + h, oy + w), (ox + h, oy)]
@@ -454,6 +486,9 @@ def grid_cuts(p0, e, axis_world, spacing):
 def subdivide(b, f):
     """Cut a face at vertex-colour seams and any projected albedo boundary."""
     p = f["pts"]
+    if "island_uv" in f:
+        tint = tuple(min(1.0, c) for c in item_tint(b, f))
+        return [(p, f["lm"], [tint] * len(p), f["axis"], f["key"])]
     e1 = [p[1][i] - p[0][i] for i in range(3)]
     e3 = [p[3][i] - p[0][i] for i in range(3)]
     key, axis = f["key"], f["axis"]

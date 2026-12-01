@@ -21,7 +21,7 @@ import math
 
 import mapshapes as ms
 from mapkit import MapDef
-from maps import _trailerpark_art
+from maps import _trailerpark_art, _trailerpark_scenery
 
 MAP = MapDef("trailerpark", "Trailer Park")
 m = MAP
@@ -494,7 +494,7 @@ block("n21_jump_box_in_gap", "crate", (LONG_WALL[2], LONG_WALL[1], L_WEST_A[0], 
 block("n24_yard_box", "inner_wall", px_rect(390, 641, 423, 654, 3), WALL_H)
 block("n24_post_yard_sw", "inner_wall", (X(301), YARD_S, X(311) - HT, Y(707)), WALL_H)
 block("n24_sw_box", "inner_wall", (X(194), Y(725), X(219), Y(698)), WALL_H)
-block("n19_trailer_east", "vehicle", (X(185) + 0.23, Y(621), X(222) + 0.23, Y(602)), HUMAN_H, tint=(0.75, 0.82, 0.9))
+block("n19_trailer_east", "vehicle", (X(185) + 0.23, Y(621), X(222) + 0.23, Y(602)), HUMAN_H, hide=("all",))
 
 # south
 HOUSE_N, HOUSE_STEP, HOUSE_S = Y(775), Y(830), Y(887)
@@ -535,7 +535,7 @@ APV = ms.turned_rect(X(479.9), Y(571.6), 83 * S, 24 * S, 25.8)
 APV_NUB = ms.turned_rect(X(479.3), Y(547.5), 16.8 * S, 19.5 * S, 26.6)
 angled("n11_apv", "metal", "vehicle", [APV, APV_NUB], APV_H, tint=(0.5, 0.62, 0.52), overhang=0.25)
 angled("n19_trailer_west", "metal", "vehicle", [ms.turned_rect(X(140.4), Y(604.7), 52.8 * S, 19.7 * S, -12.0)],
-       HUMAN_H, tint=(0.75, 0.82, 0.9))
+       HUMAN_H, visuals=())
 
 # short walls by B (22), player height: the straight parts are boxes, the two slanted ends are angled
 wy("n22_short_wall_a", 206, Y(140), Y(106) - HT, HUMAN_H)
@@ -761,26 +761,13 @@ for k, x in enumerate((X(452), X(552), X(652))):
         m.visual("office_sill_%d_%d" % (k, j), "wall_inner", (x - 0.48, office_face - 0.061, z),
                  (x + 0.48, office_face + 0.004, z + 0.055), (0.70, 0.67, 0.58), lm=0.3)
 
-for k, name in enumerate(("n19_trailer_west", "n19_trailer_east")):
-    if k == 0:
-        solid = next(v for v in m.visuals if v["name"] == name)
-        cx, cy, _ = solid["centre"]
-        length, width = 52.8 * S, 19.7 * S
-        yaw = -12.0
-    else:
-        solid = by_name[name]
-        x0, y0, _ = solid["mn"]
-        x1, y1, _ = solid["mx"]
-        cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
-        length, width, yaw = x1 - x0, y1 - y0, 0.0
-    # Low-profile aluminum cap, roof vent and shadow seam on both prefab shells.
-    for detail, l, w, z0, z1, tint in (
-        ("cap", length - 0.06, width - 0.035, 1.775, 1.84, (0.67, 0.66, 0.55)),
-        ("vent", 0.43, 0.36, 1.84, 1.97, (0.51, 0.50, 0.44)),
-        ("vent_lid", 0.49, 0.41, 1.97, 2.015, (0.73, 0.72, 0.66)),
-    ):
-        m.visual("prefab_%d_%s" % (k, detail), "wall_inner",
-                 (cx - l / 2, cy - w / 2, z0), (cx + l / 2, cy + w / 2, z1), tint, yaw=yaw, lm=0.35)
+_trailerpark_scenery.travel_trailer(m, "prefab_west", (X(140.4), Y(604.7)), 52.8 * S, 19.7 * S, -12.0,
+                                  (0.90, 0.81, 0.62), (0.59, 0.28, 0.11))
+x0, y0, _ = by_name["n19_trailer_east"]["mn"]
+x1, y1, _ = by_name["n19_trailer_east"]["mx"]
+_trailerpark_scenery.travel_trailer(m, "prefab_east", ((x0 + x1) / 2, (y0 + y1) / 2), x1 - x0, y1 - y0, 0,
+                                  (0.74, 0.83, 0.73), (0.29, 0.47, 0.40))
+_trailerpark_scenery.tree_line(m)
 
 # Surface-mounted utility run over the Pump House entrance. It clears the full doorway.
 pump_face = A_W - HT

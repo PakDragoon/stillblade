@@ -30,6 +30,7 @@ box, and the passage under it is 1.9 m clear (standing room, no jumping).
 from math import cos, exp, sin
 from mapkit import MapDef
 import mapshapes as shapes
+from maps import _drycreek_scenery
 
 MAP = MapDef("drycreek", "Dry Creek")
 m = MAP
@@ -1201,6 +1202,9 @@ for k in range(5):
         (0.64, 0.62, 0.55))
 shapes.cylinder(m, "barrack_extract_conduit", "dc_paint", (AX(20.82), AY(16.60), 2.96),
                 0.027, 0.45, "z", 6, DARK_STEEL, 0.2)
+
+_drycreek_scenery.surroundings(m)
+_drycreek_scenery.post_canopy(m, AX(30.45), AX(43.55), AY(50.0))
 
 m.sample_spots = [
     ("ground sunlit (parade ground)", (AX(38.0), AY(55.0), 0.0), 2, 1),
