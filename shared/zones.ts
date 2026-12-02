@@ -5,7 +5,7 @@ import type { WeaponDef } from './weapons';
 /**
  * Body-part damage. A player stays one axis-aligned box for movement and for the ray test; where the
  * ray met the box decides the zone. Used by the server (`Game.fire`) and by anything that needs to
- * know what a hit would do (tests, later bots). Knife hits ignore zones.
+ * know what a hit would do. The primary knife sweep ignores zones; the aimed heavy strike checks the head.
  *
  * Starting numbers, untuned.
  */

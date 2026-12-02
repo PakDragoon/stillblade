@@ -24,7 +24,7 @@ The owner has no game development experience and expects the game to have every 
 | Loadout | Defenders spawn with rifle, pistol and (to build) a knife. No buy menu, no money, no pickups. Ghosts carry only the knife. |
 | Defender knife | Slot 3, weaker than the ghost's: 35 from the front, 70 from behind (ghost: 55 and 100). |
 | Armor | Owner, 2026-11-18: every player spawns with 100 armor and 100 health, reset at every spawn, no pickups or buying. A torso, arm or leg shot, or a front knife hit: armor takes `min(armor, floor(amount x 0.5))`, health the rest. Headshots and knife back-stabs ignore armor. Death at health 0. Only the player sees their own armor. |
-| Body-part damage | Multipliers on the gun's body damage: head 2x, torso 1x, arms and legs 0.5x (owner, 2026-11-16: "2x on head, 1x on body and 0.5x on arms/legs"); no one-shot headshots. Knife hits ignore zones. Untuned. |
+| Body-part damage | Guns use head 2x, torso 1x, arms and legs 0.5x (owner, 2026-11-16). A charged secondary knife strike to the head kills a full-health target through armor. The primary knife sweep uses its existing frontal and backstab damage. |
 | Suppressors | Removed by default. The room creator can switch "suppressed weapons" on when creating the room. |
 | Recoil | Fixed learnable pattern per weapon plus deterministic spread. |
 | Not wanted now | Slower movement while aiming, and bullets passing through thin cover. The owner will think about them. |
@@ -47,6 +47,8 @@ The owner has no game development experience and expects the game to have every 
 - Follow the [paired release procedure](DEPLOY.md#releasing-a-clientserver-protocol-change) for protocol 18. Verify the production client and game server together.
 
 ## Order of work
+
+The prop realism work is divided into four areas: Dry Creek B, Dry Creek A, Trailer Park A and Trailer Park B. Dry Creek B is the first area. Judge the transformer and its fittings from player height, and preserve the site's cover and routes.
 
 | Wave | Package | Model | Depends on |
 |---|---|---|---|

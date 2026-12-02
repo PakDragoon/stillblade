@@ -40,6 +40,7 @@ export class Input {
     private crouchOn = false;
     private walkOn = false;
     private aimOn = false;
+    private knifeEquipped = false;
     /** The bindings in use, replaced (not edited) when they change. */
     private b: BindingMap = defaultBindings();
     private bound = new Set<string>();
@@ -149,7 +150,7 @@ export class Input {
         if (b.dropBomb[0] === code || b.dropBomb[1] === code) this.dropQueued = true;
         if (b.crouch[0] === code || b.crouch[1] === code) this.crouchOn = !this.crouchOn;
         if (b.walk[0] === code || b.walk[1] === code) this.walkOn = !this.walkOn;
-        if (b.aim[0] === code || b.aim[1] === code) this.aimOn = !this.aimOn;
+        if (!this.knifeEquipped && (b.aim[0] === code || b.aim[1] === code)) this.aimOn = !this.aimOn;
     }
 
     private pressed(id: ActionId): boolean {
@@ -199,7 +200,12 @@ export class Input {
 
     /** Aim down sights: held, or toggled by a press. */
     get aim(): boolean {
-        return this.aimToggle ? this.aimOn : this.pressed('aim');
+        return !this.knifeEquipped && (this.aimToggle ? this.aimOn : this.pressed('aim'));
+    }
+
+    /** The secondary knife attack always follows the physical hold, even with toggle ADS enabled. */
+    get knifeAttack(): boolean {
+        return this.pressed('aim');
     }
 
     /** Scoreboard. */
@@ -230,7 +236,8 @@ export class Input {
      * previous-weapon key asks for the previous weapon. A queued wheel step or press is consumed, so one
      * notch or press is one switch.
      */
-    sampleWeapons(cmd: LoadoutInput, held: number, count: number): void {
+    sampleWeapons(cmd: LoadoutInput, held: number, count: number, knifeEquipped = false): void {
+        this.knifeEquipped = knifeEquipped;
         let slot = 0;
         for (let n = 1; n <= count && n <= 9; n++) {
             if (n <= SLOT_ACTIONS.length ? this.pressed(SLOT_ACTIONS[n - 1]) : this.keys.has(DIGITS[n])) { slot = n; break; }
@@ -241,6 +248,7 @@ export class Input {
         cmd.slot = slot;
         cmd.swap = slot === 0 && this.swapQueued;
         cmd.aim = this.aim;
+        cmd.altFire = this.knifeAttack;
         this.wheelSteps = 0;
         this.swapQueued = false;
     }

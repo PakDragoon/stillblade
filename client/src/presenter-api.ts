@@ -64,6 +64,8 @@ export interface LocalView {
      * only the bomb carrier can plant, so this is never true for a ghost without the bomb.
      */
     canAct: boolean;
+    /** Another defender owns the defuse and this player is in range. */
+    defuseBusy?: boolean;
     /** A living ghost carrying the bomb (show "You have the bomb"). Always false for defenders. */
     carrier: boolean;
     /**
@@ -209,7 +211,7 @@ export interface Presenter {
      * Another player (by id) started a knife swing (the windup sound the server sends within earshot): a defender
      * holding the knife, or a ghost, starts its third-person swing. Players the presenter is not drawing are ignored.
      */
-    remoteSwing(id: number): void;
+    remoteSwing(id: number, windupSeconds?: number): void;
     /**
      * Another player's knife swing landed (the server's slash event, hit or miss): its third-person swing strikes
      * now, whether or not its windup was seen. Ignored for players not drawn.

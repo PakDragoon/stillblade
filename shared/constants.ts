@@ -58,6 +58,10 @@ export const VIS_HURT_SPIKE = 0.8;
 // Knife (ghosts; the defender knife in shared/weapons.ts uses the same timing, reach and cone). Timings are in the attacker's own commands, like the fire rate.
 export const KNIFE_WINDUP_TICKS = 12;
 export const KNIFE_COOLDOWN_TICKS = 42;
+export const HEAVY_KNIFE_WINDUP_TICKS = 27;
+export const HEAVY_KNIFE_COOLDOWN_TICKS = 66;
+export const HEAVY_KNIFE_DAMAGE = { ghosts: 85, defenders: 65 } as const;
+export const HEAVY_KNIFE_BACKSTAB_DAMAGE = { ghosts: 100, defenders: 90 } as const;
 export const KNIFE_RANGE = 2.0;
 /** Half-angle of the swing cone, as a cosine (about 40 degrees). */
 export const KNIFE_CONE_COS = 0.766;

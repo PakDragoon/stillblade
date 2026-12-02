@@ -308,6 +308,7 @@ const TEAM_PLURAL: Record<Team, string> = { ghosts: 'Ghosts', defenders: 'Defend
 const OBJECTIVE: Record<Team, string> = { ghosts: 'Plant the bomb', defenders: 'Defend the sites' };
 const PLANTED_SUB: Record<Team, string> = { ghosts: 'Protect the bomb', defenders: 'Find and defuse it' };
 const USE_VERB: Record<Team, string> = { ghosts: ' to plant', defenders: ' to defuse' };
+const PLANT_TAPS = [0.24, 0.38, 0.55, 0.70];
 const ACT_LABEL: Record<Team, string> = { ghosts: 'PLANTING', defenders: 'DEFUSING' };
 
 function reasonText(reason: RoundReason | null, winner: Team): string {
@@ -592,11 +593,12 @@ body.sb-lowhp #sb-low { display: block; }
     border-radius: 3px; background: rgba(0,0,0,.4); font-weight: 800; }
 #sb-act { left: 50%; top: 68%; width: 240px; margin-left: -120px; display: none; text-align: center;
     font: 800 12px/1 system-ui, sans-serif; letter-spacing: .3em; }
+#sb-act.planting { top: 57%; }
 #sb-act .bar { height: 7px; margin-top: 6px; background: rgba(255,255,255,.18); box-shadow: 0 0 3px #000; }
 #sb-act .fill { height: 100%; width: 0; background: #ffd36b; }
 #sb-carrier { margin: 0 0 8px; display: none; width: max-content; padding: 4px 9px 4px 7px; background: rgba(255,211,107,.14);
     border-left: 3px solid #ffd36b; color: #ffd36b; font: 700 12px/1 'Bahnschrift', system-ui, sans-serif; letter-spacing: .14em; }
-#sb-nobomb { left: 50%; top: 68%; transform: translateX(-50%); display: none; white-space: nowrap;
+#sb-nobomb, #sb-defuse-busy { left: 50%; top: 68%; transform: translateX(-50%); display: none; white-space: nowrap;
     font: 600 15px/1 system-ui, sans-serif; letter-spacing: .05em; opacity: .85; }
 #sb-bombnote { left: 50%; top: 96px; transform: translateX(-50%); display: none; white-space: nowrap; padding: 5px 14px;
     background: rgba(9,12,16,.6); color: #ffd36b; font: 600 15px/1.2 'Bahnschrift', system-ui, sans-serif; letter-spacing: .05em; }
@@ -1219,6 +1221,8 @@ export const createPresenter: CreatePresenter = (app, camera, loads) => {
 
     /** Draw offset weight 0..1 for the defender knife (0 for ghosts and once drawn). */
     let knifeDraw = 0;
+    let lastPlantProgress = 0;
+    let plantOut = 0;
     const setKnifePose = (a: number[], b: number[], t: number): void => {
         const u = 1 - t, d = knifeDraw, k = KNIFE_DRAW;
         knife.setLocalPosition(a[0] * u + b[0] * t + k[0] * d, a[1] * u + b[1] * t + k[1] * d, a[2] * u + b[2] * t + k[2] * d);
@@ -1264,6 +1268,43 @@ export const createPresenter: CreatePresenter = (app, camera, loads) => {
         if (defender && local.sight !== vmSight) { vmSight = local.sight; applyVmSight(); }
         gun.enabled = localAlive && defender && !knifeHeld;
         knife.enabled = localAlive && (!defender || knifeHeld);
+        const plantProgress = firstPerson && !defender ? Math.max(0, Math.min(1, local.action)) : 0;
+        if (plantProgress > 0) {
+            lastPlantProgress = plantProgress;
+            plantOut = 0;
+        } else if (lastPlantProgress > 0) {
+            plantOut += dt;
+            if (plantOut >= 0.16 || !firstPerson || defender) lastPlantProgress = 0;
+        }
+        plantCase.enabled = lastPlantProgress > 0;
+        if (plantCase.enabled) {
+            const progress = lastPlantProgress;
+            const lift = smooth01(progress / 0.10);
+            const place = smooth01((progress - 0.84) / 0.16);
+            const stow = smooth01(plantOut / 0.16);
+            let tap = 0;
+            for (let i = 0; i < PLANT_TAPS.length; i++) {
+                const w = 1 - Math.abs(progress - PLANT_TAPS[i]) / 0.045;
+                if (w > 0) tap = Math.max(tap, smooth01(w));
+            }
+            const x = -0.035 * (1 - lift) + 0.018 * place;
+            const y = -0.130 - 0.21 * (1 - lift) - 0.19 * Math.max(place, stow);
+            const z = -0.457 + 0.060 * (1 - lift) - 0.026 * place;
+            plantCase.setLocalPosition(x, y, z);
+            plantCase.setLocalEulerAngles(25 * lift * (1 - place) - 6 * tap, 4 + 13 * (1 - lift), -7 + 10 * place);
+            plantReadout.render!.material = progress >= 0.76 ? plantReadyMat : plantReadoutMat;
+            knife.enabled = false;
+            kSwing = swingT = -1;
+            lockVmFov(KNIFE_VM_ZOOM);
+            if (knifeRig && kIdle) {
+                knifeRigRoot.enabled = true;
+                knifeRigRoot.setLocalPosition(0, 0, 0);
+                knifeRigRoot.setLocalEulerAngles(0, 0, 0);
+                knifeRig.setVariant('vm_ghost');
+                knifeRig.posePlant(kIdle, x, y, z, tap, place);
+            }
+            return;
+        }
         if (defender && !knifeHeld) {
             // The weapon in hand changes the moment a switch starts: the old one simply disappears.
             const slot = slotOf(local.weapon);
@@ -1567,6 +1608,18 @@ export const createPresenter: CreatePresenter = (app, camera, loads) => {
     const bombStrapMat = makeMaterial(0.32, 0.27, 0.12, false);
     const bombLightOn = makeMaterial(1, 0.08, 0.04, true);
     const bombLightOff = makeMaterial(0.22, 0.03, 0.02, true);
+    const plantReadoutMat = makeMaterial(0.49, 0.65, 0.38, true);
+    const plantReadyMat = makeMaterial(0.96, 0.39, 0.18, true);
+    const plantCase = new pc.Entity('viewmodel-plant-device');
+    vmRoot.addChild(plantCase);
+    plantCase.setLocalScale(0.79, 0.79, 0.79);
+    box(plantCase, bombCaseMat, 0.29, 0.082, 0.18, 0, 0, 0, VM);
+    box(plantCase, gunAccentMat, 0.278, 0.025, 0.166, 0, 0.041, 0, VM);
+    box(plantCase, bombStrapMat, 0.035, 0.093, 0.185, -0.106, 0.002, 0, VM);
+    box(plantCase, gunMat, 0.126, 0.009, 0.108, 0.047, 0.056, -0.002, VM);
+    const plantReadout = box(plantCase, plantReadoutMat, 0.096, 0.007, 0.028, 0.047, 0.062, -0.029, VM);
+    for (let i = 0; i < 3; i++) box(plantCase, gunAccentMat, 0.086, 0.009, 0.006, 0.056, 0.063, 0.003 + i * 0.013, VM);
+    plantCase.enabled = false;
     const bomb = new pc.Entity('bomb');
     box(bomb, bombCaseMat, 0.35, 0.12, 0.22, 0, 0.06, 0);
     box(bomb, bombStrapMat, 0.04, 0.125, 0.225, -0.1, 0.06, 0);
@@ -1754,6 +1807,9 @@ export const createPresenter: CreatePresenter = (app, camera, loads) => {
     const noBombEl = div('sb-nobomb');
     noBombEl.textContent = 'Only the bomb carrier can plant';
     let shownNoBomb = false;
+    const defuseBusyEl = div('sb-defuse-busy');
+    defuseBusyEl.textContent = 'Teammate is defusing';
+    let shownDefuseBusy = false;
     // Short bomb notices for ghosts (who has it, dropped, picked up).
     const bombNoteEl = div('sb-bombnote');
     const bombNote = new Slot(bombNoteEl);
@@ -2147,10 +2203,19 @@ export const createPresenter: CreatePresenter = (app, camera, loads) => {
             else if (bombNoteLeft < 0.5) bombNoteEl.style.opacity = (bombNoteLeft / 0.5).toFixed(2);
         }
         const acting = local.alive && local.action > 0;
-        const prompt = local.alive && local.canAct && !acting;
+        const defuseBusy = local.alive && local.defuseBusy === true && !acting;
+        if (defuseBusy !== shownDefuseBusy) {
+            shownDefuseBusy = defuseBusy;
+            defuseBusyEl.style.display = defuseBusy ? 'block' : 'none';
+        }
+        const prompt = local.alive && local.canAct && !acting && !defuseBusy;
         if (prompt !== shownUse) { shownUse = prompt; useEl.style.display = prompt ? 'block' : 'none'; }
         if (prompt) { useVerb.set(USE_VERB[local.team]); useKey.set(bindings().hint('use')); }
-        if (acting !== shownAct) { shownAct = acting; actEl.style.display = acting ? 'block' : 'none'; }
+        if (acting !== shownAct) {
+            shownAct = acting;
+            actEl.style.display = acting ? 'block' : 'none';
+            actEl.classList.toggle('planting', acting && local.team === 'ghosts');
+        }
         if (acting) {
             actLabel.set(ACT_LABEL[local.team]);
             const pct = Math.round(Math.min(1, local.action) * 100);
@@ -2358,10 +2423,10 @@ export const createPresenter: CreatePresenter = (app, camera, loads) => {
             kFade = 0;
         },
 
-        remoteSwing(id: number): void {
+        remoteSwing(id: number, windupSeconds?: number): void {
             for (let i = 0; i < active.length; i++) {
                 const r = active[i];
-                if (r.id === id) { r.char?.swing(); return; }
+                if (r.id === id) { r.char?.swing(windupSeconds); return; }
             }
         },
 

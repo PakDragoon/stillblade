@@ -13,8 +13,8 @@ const cmd: NetCmd = {
 const SNAP_HEAD = 76 + 6 + 7 * GUN_COUNT + 2 + 2 + 1 + 2 + 1;
 
 describe('wire format', () => {
-    it('is protocol version 18', () => {
-        expect(PROTOCOL_VERSION).toBe(18);
+    it('is protocol version 19', () => {
+        expect(PROTOCOL_VERSION).toBe(19);
     });
 
     it('carries the active sight in the self snapshot exactly, for every sight', () => {
@@ -58,7 +58,7 @@ describe('wire format', () => {
     });
 
     it('round-trips every command flag on its own', () => {
-        for (const flag of ['jump', 'walk', 'crouch', 'fire', 'use', 'reload', 'swap', 'aim', 'drop', 'observerOnly'] as const) {
+        for (const flag of ['jump', 'walk', 'crouch', 'fire', 'use', 'reload', 'swap', 'aim', 'drop', 'observerOnly', 'altFire'] as const) {
             const only: NetCmd = {
                 ...cmd, jump: false, walk: false, crouch: false, fire: false, use: false, reload: false, swap: false, aim: false, drop: false,
                 slot: 0, [flag]: true
@@ -104,6 +104,24 @@ describe('wire format', () => {
             expect(back.me.actionTicks).toBe(300);
             expect(back.me.respawnAt).toBe(77.5);
         }
+    });
+
+    it('carries the defuse lock and both charged knife states in the self snapshot', () => {
+        const me = {
+            team: 'defenders' as const, actionTicks: 0, carry: { carrier: false, wait: 0 }, vis: 1,
+            pos: [0, 0, 0] as [number, number, number], vel: [0, 0, 0] as [number, number, number],
+            onGround: true, crouched: false, health: 100, armor: 100, alive: true, respawnAt: 0,
+            spectateId: 0, loadout: createLoadout(), knife: createKnifeState()
+        };
+        me.loadout.knife.heavy = true;
+        me.loadout.knife.windup = 25;
+        me.knife.heavy = true;
+        me.knife.windup = 7;
+        const snap = { type: 'snap', time: 0, ack: 0, me: { ...me, defuseBusy: true }, players: [] } as const;
+        const back = decodeServer(encodeServer({ ...snap, players: [] }) as Uint8Array);
+        expect(back.type === 'snap' && back.me.defuseBusy).toBe(true);
+        expect(back.type === 'snap' && back.me.loadout.knife).toEqual(me.loadout.knife);
+        expect(back.type === 'snap' && back.me.knife).toEqual(me.knife);
     });
 
     it('round-trips a snapshot: local player exactly, others within rendering precision', () => {

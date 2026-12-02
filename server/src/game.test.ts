@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-    EYE_HEIGHT, GHOST_MAX_VIS, KNIFE_BACKSTAB_DAMAGE, KNIFE_DAMAGE,
+    EYE_HEIGHT, GHOST_MAX_VIS, HEAVY_KNIFE_DAMAGE, HEAVY_KNIFE_WINDUP_TICKS, KNIFE_BACKSTAB_DAMAGE, KNIFE_DAMAGE,
     KNIFE_COOLDOWN_TICKS, KNIFE_WINDUP_TICKS, MAX_ARMOR, MAX_HEALTH, RELOAD_SOUND_RANGE, RESPAWN_MS, RUN_SPEED,
     TICK_RATE, VIS_SWING_SPIKE
 } from '../../shared/constants';
 import { shotDirection, spreadAngle } from '../../shared/gun';
-import { SLOT_PISTOL, SLOT_RIFLE, WEAPONS } from '../../shared/weapons';
-import type { NetCmd, ServerMsg, ShotEvent, SlashEvent, SoundEvent } from '../../shared/protocol';
+import { DEFENDER_KNIFE, SLOT_KNIFE, SLOT_PISTOL, SLOT_RIFLE, WEAPONS } from '../../shared/weapons';
+import type { NetCmd, ServerMsg, ShotEvent, SlashEvent, SoundEvent, Team } from '../../shared/protocol';
 import {
     BOMB_MS, DEFUSE_TICKS, FREEZE_MS, HALFTIME_ROUND, MATCH_OVER_MS, OVER_MS, PLANT_TICKS, ROUNDS_TO_WIN, ROUND_MS
 } from '../../shared/rules';
@@ -37,13 +37,13 @@ class Client {
     yaw = 0;
     /** Next command number. Tests may jump it, as a modified client could. */
     seq = 0;
-    constructor(private readonly game: Game, name = '') {
+    constructor(private readonly game: Game, name = '', team?: Team) {
         this.id = game.join({
             send: m => {
                 if (m.type === 'spawn') this.yaw = m.yaw;
                 this.inbox.push(structuredClone(m));
             }
-        }, name);
+        }, name, { team });
     }
     cmd(over: Partial<NetCmd> = {}): void {
         this.game.handleCmd(this.id, {
@@ -65,23 +65,25 @@ class Client {
 }
 
 /** `rounds` off keeps the match in warmup, so the core mechanics can be tested without round flow. */
-function setup(map: MapData = makeMap(), rounds = false) {
+function setup(map: MapData = makeMap(), rounds = false, extraDefender = false) {
     const game = new Game(map, { rounds });
     const ghost = new Client(game);
     const defender = new Client(game);
+    const clients = [ghost, defender];
+    if (extraDefender) clients.push(new Client(game, 'Backup', 'defenders'));
     let ticks = 0;
     /** Advances the server; every tick each client sends one command built by `each`. */
     const run = (n: number, each: (c: Client) => Partial<NetCmd> | null = () => ({})): void => {
         for (let i = 0; i < n; i++) {
             game.tick(++ticks * TICK_MS);
-            for (const c of [ghost, defender]) {
+            for (const c of clients) {
                 const over = each(c);
                 if (over) c.cmd(over);
             }
         }
     };
     run(30); // settle onto the floor
-    return { game, ghost, defender, run, G: game.players.get(ghost.id)!, D: game.players.get(defender.id)!, clients: [ghost, defender] };
+    return { game, ghost, defender, run, G: game.players.get(ghost.id)!, D: game.players.get(defender.id)!, clients };
 }
 
 /** A client that keeps nudging its view, so it is never moved to spectate for being idle. */
@@ -600,6 +602,36 @@ describe('ghost knife', () => {
         expect(D.alive).toBe(false);
     });
 
+    it('charges longer on secondary attack and kills an armored standing target with a head strike', () => {
+        const { ghost, defender, run, D } = close();
+        run(1, c => c === ghost ? { altFire: true } : {});
+        expect(defender.sounds('windup')).toMatchObject([{ heavy: true }]);
+        run(HEAVY_KNIFE_WINDUP_TICKS - 1);
+        expect(D.health).toBe(MAX_HEALTH);
+        expect(defender.slashes()).toHaveLength(0);
+        run(1);
+        expect(defender.slashes()).toMatchObject([{ zone: 'head', damage: MAX_HEALTH, backstab: false, killed: true }]);
+        expect(D.alive).toBe(false);
+    });
+
+    it('does extra body damage without making a charged body hit lethal through armor', () => {
+        const { ghost, run, D } = close();
+        run(HEAVY_KNIFE_WINDUP_TICKS + 1, c => c === ghost ? { altFire: true, pitch: -0.5 } : {});
+        expect(ghost.slashes()).toMatchObject([{ zone: 'torso', damage: HEAVY_KNIFE_DAMAGE.ghosts }]);
+        expect(D.health).toBe(MAX_HEALTH - Math.ceil(HEAVY_KNIFE_DAMAGE.ghosts / 2));
+        expect(D.alive).toBe(true);
+    });
+
+    it('works for the defender knife and never hits through cover', () => {
+        const { ghost, defender, run } = close();
+        run(DEFENDER_KNIFE.drawTicks + 1, c => c === defender ? { slot: SLOT_KNIFE + 1 } : {});
+        run(HEAVY_KNIFE_WINDUP_TICKS + 1, c => c === defender ? { altFire: true } : {});
+        expect(defender.slashes()).toMatchObject([{ victim: ghost.id, zone: 'head', killed: true }]);
+        const walled = setup(makeMap([{ min: [-5, 0, -9.4], max: [5, 4, -9.2] }], -8.5));
+        walled.run(HEAVY_KNIFE_WINDUP_TICKS + 1, c => c === walled.ghost ? { altFire: true } : {});
+        expect(walled.ghost.slashes()[0].victim).toBeUndefined();
+    });
+
     it.each([
         { shownYaw: 0, turnedYaw: Math.PI, backstab: true },
         { shownYaw: Math.PI, turnedYaw: 0, backstab: false }
@@ -671,8 +703,8 @@ describe('rounds and the bomb', () => {
         bombSites: [{ name: 'A', min: [-3, 0, 7], max: [3, 2.5, 13] }]
     });
     /** Two players, rounds on, advanced to the moment the first round goes live. */
-    const live = (map: MapData = siteMap()) => {
-        const s = setup(map, true); // setup() already runs 30 ticks of the freeze
+    const live = (map: MapData = siteMap(), extraDefender = false) => {
+        const s = setup(map, true, extraDefender); // setup() already runs 30 ticks of the freeze
         s.run(ticks(FREEZE_MS) - 30 + 1);
         expect(s.game.phase).toBe('live');
         return s;
@@ -733,6 +765,46 @@ describe('rounds and the bomb', () => {
         expect(near.game.phase).toBe('planted');
         near.run(1, c => (c === near.defender ? { use: true } : {}));
         expect(near.defender.last('round')).toMatchObject({ phase: 'over', winner: 'defenders', reason: 'defused' });
+    });
+
+    it.each(['release', 'disconnect', 'death'] as const)('hands the defuse lock off after %s', method => {
+        const map = siteMap(9);
+        map.spawns.defenders.push({ pos: [0.9, 0, 9], yaw: 180 });
+        const { game, ghost, defender, run, D, clients } = live(map, true);
+        const backup = clients[2];
+        const B = game.players.get(backup.id)!;
+        run(PLANT_TICKS, c => (c === ghost ? { use: true } : {}));
+        const defuse = (c: Client): Partial<NetCmd> => ({ use: c !== ghost });
+        const startZ = B.state.pos[2];
+        run(8, c => c === backup ? { use: true, forward: 0.2 } : defuse(c));
+        expect(D.actionTicks).toBe(8);
+        expect(B.actionTicks).toBe(0);
+        expect(B.state.pos[2]).toBeGreaterThan(startZ);
+        expect(backup.last('snap').me).toMatchObject({ defuseBusy: true, actionTicks: 0 });
+        expect(ghost.last('snap').me.defuseBusy).toBeUndefined();
+
+        if (method === 'disconnect') {
+            game.leave(defender.id);
+        } else if (method === 'release') {
+            defender.cmd({});
+            expect(D.actionTicks).toBe(0);
+        } else {
+            D.health = 1;
+            const yaw = Math.atan2(-D.state.pos[0], 10 - D.state.pos[2]);
+            run(KNIFE_WINDUP_TICKS, c => c === ghost ? { fire: true, yaw } : defuse(c));
+            expect(D.alive).toBe(true);
+            run(1, c => c === ghost ? { yaw } : (c === defender ? { use: true } : {}));
+            expect(D.alive).toBe(false);
+        }
+        expect(B.actionTicks).toBe(0);
+        run(DEFUSE_TICKS - 1, c => ({ use: c === backup }));
+        expect(game.phase).toBe('planted');
+        expect(B.actionTicks).toBe(DEFUSE_TICKS - 1);
+        expect(backup.last('snap').me.defuseBusy).toBeUndefined();
+        run(1, c => ({ use: c === backup }));
+        expect(game.phase).toBe('over');
+        expect(backup.last('round')).toMatchObject({ reason: 'defused' });
+        expect(B.stats.defuses).toBe(1);
     });
 
     it('ends the round on elimination with no respawn, then starts the next one', () => {
