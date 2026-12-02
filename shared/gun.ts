@@ -1,7 +1,10 @@
 import { DRY_FIRE_TICKS, RUN_SPEED } from './constants';
 import { horizontalSpeed } from './movement';
 import { viewDir } from './raycast';
-import { KNIFE_SLASH, KNIFE_SWING, copyKnifeState, createKnifeState, resetKnife, sameKnifeState, stepKnife, type KnifeState } from './knife';
+import {
+    KNIFE_HEAVY_SLASH, KNIFE_HEAVY_SWING, KNIFE_SLASH, KNIFE_SWING,
+    cancelKnifeSwing, copyKnifeState, createKnifeState, resetKnife, sameKnifeState, stepKnife, type KnifeState
+} from './knife';
 import type { PlayerState, Vec3 } from './types';
 import { GUN_COUNT, SIGHT_COUNT, SIGHT_IRON, SLOT_COUNT, SLOT_KNIFE, WEAPONS, adsTicksOf, drawTicksOf, isGunSlot, type WeaponDef } from './weapons';
 
@@ -71,6 +74,7 @@ export interface LoadoutState {
 /** The fields of a command `stepLoadout` reads. `NetCmd` has them all. */
 export interface LoadoutInput {
     fire: boolean;
+    altFire?: boolean;
     reload: boolean;
     /** 0: no request; n: select slot n - 1 (key n). */
     slot: number;
@@ -87,6 +91,8 @@ export const GUN_DRY = -3;
 /** What `stepLoadout` returns for the knife in hand: a swing started (the windup), or it landed. */
 export const MELEE_SWING = -4;
 export const MELEE_SLASH = -5;
+export const MELEE_HEAVY_SWING = -6;
+export const MELEE_HEAVY_SLASH = -7;
 
 const SINCE_SHOT_CAP = 255;
 
@@ -272,7 +278,7 @@ export function stepLoadout(l: LoadoutState, c: LoadoutInput, armed: boolean): n
     if (want !== l.slot) {
         // Switching cancels a reload (a cancelled reload gives nothing) or a knife windup (it never lands).
         if (isGunSlot(l.slot)) l.guns[l.slot].reload = 0;
-        else l.knife.windup = 0;
+        else cancelKnifeSwing(l.knife);
         l.prev = l.slot;
         l.slot = want;
         l.draw = drawTicksOf(want);
@@ -296,8 +302,15 @@ export function stepLoadout(l: LoadoutState, c: LoadoutInput, armed: boolean): n
         if (i === l.slot) result = stepGun(gun!, def!, fire, c.reload, armed && ready);
         else stepGun(l.guns[i], WEAPONS[i], false, false, false);
     }
-    const k = stepKnife(l.knife, knifeInHand && fire, knifeInHand && armed && ready);
-    if (knifeInHand) result = k === KNIFE_SWING ? MELEE_SWING : k === KNIFE_SLASH ? MELEE_SLASH : GUN_IDLE;
+    const k = stepKnife(l.knife, knifeInHand && fire, knifeInHand && armed && ready, knifeInHand && c.altFire === true);
+    if (knifeInHand) {
+        switch (k) {
+            case KNIFE_SWING: result = MELEE_SWING; break;
+            case KNIFE_SLASH: result = MELEE_SLASH; break;
+            case KNIFE_HEAVY_SWING: result = MELEE_HEAVY_SWING; break;
+            case KNIFE_HEAVY_SLASH: result = MELEE_HEAVY_SLASH; break;
+        }
+    }
     if (!c.fire) l.trigger = 0;
     else if (fire && result !== GUN_IDLE) l.trigger = 1;
     return result;

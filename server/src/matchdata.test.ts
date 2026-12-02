@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { EYE_HEIGHT, TICK_RATE } from '../../shared/constants';
 import { type NetCmd, type ServerMsg } from '../../shared/protocol';
 import { DEFAULT_ROOM_OPTIONS } from '../../shared/room-options';
+import { PLANT_TICKS } from '../../shared/rules';
 import type { Box, MapData } from '../../shared/types';
 import type { RecordingSink } from './datastore';
 import { Game, type Connection, type Player } from './game';
@@ -178,7 +179,7 @@ describe('package W: scenario A (a scripted match on a test map)', () => {
         expect(r1.map).toBe('greybox');
         expect(r1.options.roundsToWin).toBe(3);
         expect(r1.plant).toMatchObject({ name: 'Gina', site: 'A' });
-        expect(r1.plant!.at).toBeCloseTo(180 / 60, 1);
+        expect(r1.plant!.at).toBeCloseTo(PLANT_TICKS / TICK_RATE, 1);
         expect(r1.seconds).toBeGreaterThan(35);
         expect(r1.kills).toEqual([]);
         expect(r1.players.map(p => `${p.name} ${p.team} ${p.alive}`)).toEqual(['Gina ghosts true', 'Dan defenders true']);

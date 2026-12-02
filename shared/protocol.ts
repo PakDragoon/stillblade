@@ -21,6 +21,8 @@ export interface NetCmd extends InputCmd {
     /** View pitch in radians, positive looks up. */
     pitch: number;
     fire: boolean;
+    /** Secondary attack held. Only the knife consumes this intent. */
+    altFire?: boolean;
     /** Use key held: plant (ghosts) or defuse (defenders). */
     use: boolean;
     /** Reload key (R) pressed; acted on only if the magazine is not full and there is reserve. */
@@ -67,6 +69,8 @@ export interface SelfSnap {
      * when a plant completes (PLANT_TICKS, shared/rules.ts) from it.
      */
     actionTicks: number;
+    /** A teammate owns the planted bomb's defuse interaction. Sent only to living defenders. */
+    defuseBusy?: boolean;
     /** The local player's own visibility (see PlayerSnap.vis). */
     vis: number;
     pos: Vec3;
@@ -122,6 +126,7 @@ export interface SlashEvent {
     victim?: number;
     damage?: number;
     backstab?: boolean;
+    zone?: HitZone;
     killed?: boolean;
 }
 
@@ -143,6 +148,8 @@ export interface SoundEvent {
      * the reload takes the weapon's `reloadEmptyTicks`); absent otherwise. Sent to the same players as the sound.
      */
     empty?: boolean;
+    /** For a knife windup: use the longer charge animation. */
+    heavy?: true;
 }
 
 /** The state of the round. Sent whenever it changes and to every player who joins. */
@@ -479,7 +486,7 @@ export function writeCmd(v: DataView, offset: number, c: NetCmd): void {
         (c.reload ? 32 : 0) | (c.swap ? 64 : 0) | (c.aim ? 128 : 0));
     v.setFloat64(offset + 16, c.viewTime, true);
     v.setUint8(offset + 24, c.slot);
-    v.setUint8(offset + 25, (c.drop ? 1 : 0) | (c.observerOnly ? 2 : 0));
+    v.setUint8(offset + 25, (c.drop ? 1 : 0) | (c.observerOnly ? 2 : 0) | (c.altFire ? 4 : 0));
 }
 
 /** Reads one command written by `writeCmd` (or sent by a client) at `offset`. */
@@ -497,6 +504,7 @@ export function readCmd(v: DataView, offset = 0): NetCmd {
         viewTime: v.getFloat64(offset + 16, true),
         slot: v.getUint8(offset + 24),
         drop: (v.getUint8(offset + 25) & 1) !== 0,
+        ...((v.getUint8(offset + 25) & 4) ? { altFire: true } : {}),
         ...((v.getUint8(offset + 25) & 2) ? { observerOnly: true } : {})
     };
 }
@@ -509,7 +517,8 @@ function encodeSnap(m: Extract<ServerMsg, { type: 'snap' }>): Uint8Array<ArrayBu
     v.setFloat64(1, m.time, true);
     v.setInt32(9, m.ack, true);
     v.setUint8(13, (me.team === 'ghosts' ? 1 : 0) | (me.onGround ? 2 : 0) | (me.crouched ? 4 : 0) | (me.alive ? 8 : 0) |
-        (me.carry.carrier ? 16 : 0));
+        (me.carry.carrier ? 16 : 0) | (me.defuseBusy ? 32 : 0) | (me.loadout.knife.heavy ? 64 : 0) |
+        (me.knife.heavy ? 128 : 0));
     v.setUint8(14, me.health);
     v.setUint8(15, me.armor);
     v.setUint16(16, Math.min(65535, me.actionTicks), true);
@@ -559,7 +568,13 @@ function encodeSnap(m: Extract<ServerMsg, { type: 'snap' }>): Uint8Array<ArrayBu
     return out;
 }
 
-function decodeLoadout(v: DataView): LoadoutState {
+function decodeKnife(v: DataView, offset: number, heavy: boolean): KnifeState {
+    const state: KnifeState = { cooldown: v.getUint8(offset), windup: v.getUint8(offset + 1) };
+    if (heavy) state.heavy = true;
+    return state;
+}
+
+function decodeLoadout(v: DataView, heavy: boolean): LoadoutState {
     const guns: GunState[] = [];
     for (let i = 0; i < GUN_COUNT; i++) {
         const o = SNAP_GUNS + 7 * i;
@@ -571,7 +586,7 @@ function decodeLoadout(v: DataView): LoadoutState {
     return {
         slot: v.getUint8(SNAP_LOADOUT), prev: v.getUint8(SNAP_LOADOUT + 1), draw: v.getUint8(SNAP_LOADOUT + 2),
         aim: v.getUint8(SNAP_LOADOUT + 3), trigger: v.getUint8(SNAP_LOADOUT + 4), sight: v.getUint8(SNAP_LOADOUT + 5), guns,
-        knife: { cooldown: v.getUint8(SNAP_MELEE), windup: v.getUint8(SNAP_MELEE + 1) }
+        knife: decodeKnife(v, SNAP_MELEE, heavy)
     };
 }
 
@@ -611,13 +626,14 @@ function decodeSnap(v: DataView): ServerMsg {
             health: v.getUint8(14),
             armor: v.getUint8(15),
             actionTicks: v.getUint16(16, true),
+            ...((flags & 32) ? { defuseBusy: true } : {}),
             vis: v.getUint16(18, true) / 65535,
             pos: [v.getFloat64(20, true), v.getFloat64(28, true), v.getFloat64(36, true)],
             vel: [v.getFloat64(44, true), v.getFloat64(52, true), v.getFloat64(60, true)],
             respawnAt: v.getFloat64(68, true),
             spectateId: v.getUint16(SNAP_SPECTATE, true),
-            loadout: decodeLoadout(v),
-            knife: { cooldown: v.getUint8(SNAP_KNIFE), windup: v.getUint8(SNAP_KNIFE + 1) },
+            loadout: decodeLoadout(v, (flags & 64) !== 0),
+            knife: decodeKnife(v, SNAP_KNIFE, (flags & 128) !== 0),
             carry: { carrier: (flags & 16) !== 0, wait: v.getUint8(SNAP_CARRY) }
         },
         players

@@ -1,17 +1,18 @@
 import * as pc from 'playcanvas';
 import {
-    EYE_HEIGHT, EYE_HEIGHT_CROUCHED, KNIFE_WINDUP_TICKS, MAX_ARMOR, MAX_HEALTH,
+    EYE_HEIGHT, EYE_HEIGHT_CROUCHED, HEAVY_KNIFE_WINDUP_TICKS, KNIFE_WINDUP_TICKS, MAX_ARMOR, MAX_HEALTH,
     SHOT_RANGE, STEP_DISTANCE, STEP_LOUD_CROUCH, STEP_LOUD_RUN, STEP_LOUD_WALK, TICK_DT
 } from '@shared/constants';
 import {
-    GUN_DRY, GUN_RELOAD, MELEE_SLASH, MELEE_SWING, aimFraction, copyLoadout, createLoadout, emptyReload, heldGun, heldWeapon, reloadProgress,
+    GUN_DRY, GUN_RELOAD, MELEE_HEAVY_SLASH, MELEE_HEAVY_SWING, MELEE_SLASH, MELEE_SWING,
+    aimFraction, copyLoadout, createLoadout, emptyReload, heldGun, heldWeapon, reloadProgress,
     fillReserves, justSwitched, recoilPitch, recoilScale, recoilYaw, resetLoadout, sameLoadout, shotDirectionFor, spreadAngle, stepLoadout
 } from '@shared/gun';
 import { DEFENDER_KNIFE, GUN_COUNT, SLOT_COUNT, SLOT_KNIFE, WEAPONS, adsZoomOf, slotLabel } from '@shared/weapons';
 import { DEFAULT_ROOM_OPTIONS, parseRoomOptions, roomOptionsQuery } from '@shared/room-options';
 import type { RoomListEntry, RoomListResponse } from '@shared/room-list';
 import {
-    KNIFE_SLASH, KNIFE_SWING, copyKnifeState, createKnifeState, resetKnife, sameKnifeState, stepKnife
+    KNIFE_HEAVY_SLASH, KNIFE_HEAVY_SWING, KNIFE_SLASH, KNIFE_SWING, copyKnifeState, createKnifeState, resetKnife, sameKnifeState, stepKnife
 } from '@shared/knife';
 import { copyPlayerState, createPlayerState, horizontalSpeed, stepPlayer } from '@shared/movement';
 import {
@@ -680,7 +681,8 @@ async function start(): Promise<void> {
     /** The local reload was shown last frame (to cut its sound off when it stops early). */
     let reloadingShown = false;
     let vis = 0;
-    let action = 0;
+    let defuseProgress = 0;
+    let defuseBusy = false;
     /** Server time (ms) the current phase ends; 0 in warmup. */
     let phaseEndsAt = 0;
     const match: MatchView = {
@@ -793,7 +795,8 @@ async function start(): Promise<void> {
             respawnAt = me.respawnAt;
             specId = me.spectateId;
             vis = me.vis;
-            action = me.actionTicks / (me.team === 'ghosts' ? PLANT_TICKS : DEFUSE_TICKS);
+            defuseProgress = me.team === 'defenders' ? me.actionTicks / DEFUSE_TICKS : 0;
+            defuseBusy = me.defuseBusy === true;
             let drop = 0;
             while (drop < pending.length && pending[drop].seq <= ack) drop++;
             if (drop > 0) pending.splice(0, drop);
@@ -824,8 +827,8 @@ async function start(): Promise<void> {
                     stepLoadout(loadout, c, c.armed);
                     if (practice) fillReserves(loadout); // as the server does in a practice range
                 }
-                else stepKnife(knife, c.fire, c.armed);
-                stepObjective(c, !defender);
+                else stepKnife(knife, c.fire, c.armed, c.altFire);
+                if (!defuseBusy || !defender) stepObjective(c, !defender);
             }
             if (defender && !sameLoadout(loadout, loadoutBefore)) gunMismatches++;
             if (!sameCarry(carry, carryBefore) || actionTicks !== actionBefore) bombMismatches++;
@@ -899,7 +902,7 @@ async function start(): Promise<void> {
             else if (ev.kind === 'bombPickup') audio.bomb('pickup', ev.pos, false);
             else {
                 audio.knifeWindup(ev.pos, false);
-                presenter.remoteSwing(ev.id);
+                presenter.remoteSwing(ev.id, (ev.heavy ? HEAVY_KNIFE_WINDUP_TICKS : KNIFE_WINDUP_TICKS) * TICK_DT);
             }
         },
         round(msg: RoundMsg): void {
@@ -1090,14 +1093,14 @@ async function start(): Promise<void> {
             viewTime: net.renderTime(), live: alive, observerOnly: !alive, armed: false, acting: false
         };
         input.sample(cmd);
-        input.sampleWeapons(cmd, loadout.slot, SLOT_COUNT);
+        input.sampleWeapons(cmd, loadout.slot, SLOT_COUNT, net.team === 'ghosts' || loadout.slot === SLOT_KNIFE);
         cmd.drop = input.takeDrop();
         // Rooted during the freeze and while planting or defusing: the server applies the same rule,
         // and zeroing the command here keeps replays of it consistent. Only the carrier can plant, and a
         // plant or defuse we predict has completed stops the rooting before the round message arrives.
         const phase = phaseOverride ?? match.phase;
-        const acting = alive && cmd.use && canAct(net.team, phase, curr, mapData, match.bombPos, carry.carrier);
-        if (alive && movementLocked(cmd.use, net.team, phase, curr, mapData, match.bombPos, carry.carrier)) {
+        const acting = alive && cmd.use && canAct(net.team, phase, curr, mapData, match.bombPos, carry.carrier, defuseBusy);
+        if (alive && movementLocked(cmd.use, net.team, phase, curr, mapData, match.bombPos, carry.carrier, defuseBusy)) {
             cmd.forward = 0;
             cmd.right = 0;
             cmd.jump = false;
@@ -1141,17 +1144,16 @@ async function start(): Promise<void> {
                     audio.impact(shotEnd);
                 } else if (r === GUN_RELOAD) audio.reload(curr.pos, true, loadout.slot, net.id, emptyReload(loadout.guns[loadout.slot]));
                 else if (r === GUN_DRY) audio.dryFire();
-                // The defender knife: the same windup and landing as the ghosts' (only the damage differs).
-                else if (r === MELEE_SWING) {
-                    presenter.knifeSwing(DEFENDER_KNIFE.windupTicks * TICK_DT);
+                else if (r === MELEE_SWING || r === MELEE_HEAVY_SWING) {
+                    presenter.knifeSwing((r === MELEE_HEAVY_SWING ? HEAVY_KNIFE_WINDUP_TICKS : DEFENDER_KNIFE.windupTicks) * TICK_DT);
                     audio.knifeWindup(curr.pos, true);
-                } else if (r === MELEE_SLASH) audio.knifeSlash(curr.pos, false, true);
+                } else if (r === MELEE_SLASH || r === MELEE_HEAVY_SLASH) audio.knifeSlash(curr.pos, false, true);
             } else {
                 // The same knife step the server runs for this command (shared/knife.ts).
-                const k = stepKnife(knife, cmd.fire, cmd.armed);
-                if (k === KNIFE_SLASH) audio.knifeSlash(curr.pos, false, true);
-                else if (k === KNIFE_SWING) {
-                    presenter.knifeSwing(KNIFE_WINDUP_TICKS * TICK_DT);
+                const k = stepKnife(knife, cmd.fire, cmd.armed, cmd.altFire);
+                if (k === KNIFE_SLASH || k === KNIFE_HEAVY_SLASH) audio.knifeSlash(curr.pos, false, true);
+                else if (k === KNIFE_SWING || k === KNIFE_HEAVY_SWING) {
+                    presenter.knifeSwing((k === KNIFE_HEAVY_SWING ? HEAVY_KNIFE_WINDUP_TICKS : KNIFE_WINDUP_TICKS) * TICK_DT);
                     audio.knifeWindup(curr.pos, true);
                 }
             }
@@ -1215,19 +1217,23 @@ async function start(): Promise<void> {
         if (!ghostHere) carrierId = 0; // a side swap: defenders are never told who carries it
         const shownCarry = alive && ghostHere && carry.carrier;
         const phaseNow = phaseOverride ?? match.phase;
-        local.canAct = alive && canAct(net.team, phaseNow, curr, mapData, match.bombPos, carry.carrier);
+        const eligible = alive && canAct(net.team, phaseNow, curr, mapData, match.bombPos, carry.carrier);
+        local.defuseBusy = eligible && !ghostHere && defuseBusy;
+        local.canAct = eligible && !local.defuseBusy;
         local.carrier = shownCarry;
         local.siteNoBomb = alive && ghostHere && !carry.carrier && phaseNow === 'live' && curr.onGround && insideSite(curr.pos, mapData);
         // Ghosts see our own predicted drop or pickup at once; defenders only what the server showed them.
         match.droppedBomb = ghostHere ? droppedPred : serverDropped;
         // Our own pickup shows straight away; the server's word follows in a moment.
         match.carrierId = !ghostHere ? 0 : shownCarry ? net.id : carrierId === net.id && !carry.carrier ? 0 : carrierId;
-        local.action = action;
+        local.action = !alive ? 0 : ghostHere
+            ? (phaseNow === 'live' ? actionTicks / PLANT_TICKS : 0)
+            : (phaseNow === 'planted' && !defuseBusy ? defuseProgress : 0);
         local.showScores = input.scores;
         match.timeLeft = phaseEndsAt > 0 ? Math.max(0, (phaseEndsAt - net.serverTime()) / 1000) : 0;
         local.connected = net.connected;
         local.ping = net.ping;
-        local.firing = alive && input.fire;
+        local.firing = alive && (input.fire || ((net.team === 'ghosts' || loadout.slot === SLOT_KNIFE) && input.knifeAttack));
         local.vis = vis;
         const gun = heldGun(loadout);
         local.weapon = loadout.slot;

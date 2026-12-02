@@ -38,7 +38,7 @@ export const ACTIONS = [
     { id: 'walk', label: 'Quiet walk', group: 'Movement', defaults: ['ShiftLeft'], context: 'any' },
     { id: 'crouch', label: 'Crouch', group: 'Movement', defaults: ['KeyC', 'ControlLeft'], context: 'any' },
     { id: 'fire', label: 'Attack', group: 'Weapons', defaults: ['Mouse0', 'KeyF'], context: 'any' },
-    { id: 'aim', label: 'Aim down sights', group: 'Weapons', defaults: ['Mouse2', 'KeyZ'], context: 'any' },
+    { id: 'aim', label: 'Aim / heavy knife attack', group: 'Weapons', defaults: ['Mouse2', 'KeyZ'], context: 'any' },
     { id: 'reload', label: 'Reload', group: 'Weapons', defaults: ['KeyR'], context: 'any' },
     { id: 'use', label: 'Plant or defuse (hold)', group: 'Weapons', defaults: ['KeyE'], context: 'any' },
     { id: 'dropBomb', label: 'Drop bomb (bomb carrier)', group: 'Weapons', defaults: ['KeyG'], context: 'round' },

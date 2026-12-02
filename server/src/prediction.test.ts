@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_DT, TICK_RATE } from '../../shared/constants';
-import { MELEE_SLASH, MELEE_SWING, aimFraction, copyLoadout, createLoadout, emptyReload, resetLoadout, sameLoadout, stepLoadout } from '../../shared/gun';
+import {
+    MELEE_HEAVY_SLASH, MELEE_HEAVY_SWING, MELEE_SLASH, MELEE_SWING,
+    aimFraction, copyLoadout, createLoadout, emptyReload, resetLoadout, sameLoadout, stepLoadout
+} from '../../shared/gun';
 import {
     CARRY_DROPPED, CARRY_PICKED, copyCarry, createCarry, resetCarry, restingPoint, sameCarry, stepCarry
 } from '../../shared/bomb';
@@ -46,7 +49,7 @@ interface Pending extends NetCmd { live: boolean; armed: boolean }
  * fixed one-way delay each way. Every snapshot whose replay disagrees with the prediction counts.
  */
 function playThrough(opts: {
-    seed: number; ticks: number; upTicks: number; downTicks: number; seqJump?: () => number;
+    seed: number; ticks: number; upTicks: number; downTicks: number; seqJump?: () => number; heavy?: boolean;
     /**
      * Rifle sights (package M): the first is chosen at join (join query), then every `lifeTicks` the client
      * sends the next one as a `sight` message (mid-life, through the JSON wire) and the server kills it a
@@ -77,7 +80,7 @@ function playThrough(opts: {
     let alive = false, started = false, yaw = 0, seq = 0, ghostSeq = 0;
     const result = {
         snapshots: 0, gunMismatches: 0, knifeMismatches: 0, posMismatches: 0, shots: [0, 0], switches: 0, reloads: 0, emptyReloads: 0, aimedShots: 0,
-        swings: 0, slashes: 0, knifeSnapshots: 0,
+        swings: 0, slashes: 0, knifeSnapshots: 0, heavySwings: 0, heavySlashes: 0,
         /** Snapshots of a living defender fully aimed with the rifle, per active sight; and lives started. */
         aimedBySight: [0, 0, 0], spawns: 0, spawnSights: [] as number[]
     };
@@ -160,6 +163,7 @@ function playThrough(opts: {
             seq, forward, right, yaw, pitch: Math.fround(0.5 + rand() * 0.2), jump: rand() < 0.01, walk: rand() < 0.2, crouch,
             fire: fireHold > 0, use: false, reload: alive && rand() < 0.01,
             slot: !alive ? 0 : r < 0.006 ? 1 : r < 0.012 ? 2 : r < 0.018 ? 3 : r < 0.019 ? 7 : 0, swap: alive && rand() < 0.005, aim: aimHold > 0,
+            altFire: opts.heavy && aimHold > 0,
             drop: seq % 97 === 0, viewTime: game.now, live: alive, observerOnly: !alive, armed: true
         };
         seq += opts.seqJump ? opts.seqJump() : 1;
@@ -175,6 +179,8 @@ function playThrough(opts: {
             if (shot === -2 && emptyReload(loadout.guns[loadout.slot])) result.emptyReloads++;
             if (shot === MELEE_SWING) result.swings++;
             if (shot === MELEE_SLASH) result.slashes++;
+            if (shot === MELEE_HEAVY_SWING) result.heavySwings++;
+            if (shot === MELEE_HEAVY_SLASH) result.heavySlashes++;
         }
         up.push({ at: tick + opts.upTicks, wire: encodeClient({ type: 'cmd', cmd }) });
         while (up.length && up[0].at <= tick) {
@@ -187,6 +193,14 @@ function playThrough(opts: {
 }
 
 describe('client prediction of the loadout through the wire', () => {
+    it('replays a charged secondary knife attack without drift', () => {
+        const r = playThrough({ seed: 5, ticks: 120 * TICK_RATE, upTicks: 4, downTicks: 5, heavy: true });
+        expect(r.heavySwings).toBeGreaterThan(0);
+        expect(r.heavySlashes).toBeGreaterThan(0);
+        expect(r.knifeMismatches).toBe(0);
+        expect(r.posMismatches).toBe(0);
+    });
+
     it('never disagrees with the server at 150 ms round trip', () => {
         // 9 ticks each way is 150 ms of round trip; two minutes of play.
         // Seed 5: a script that spends a fair share of time on all three slots. The rifle's count is capped by

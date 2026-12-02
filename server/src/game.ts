@@ -1,15 +1,19 @@
 import {
     BREATH_RANGE, EYE_HEIGHT, EYE_HEIGHT_CROUCHED, GUNSHOT_RANGE, GUNSHOT_RANGE_SUPPRESSED,
-    HULL_HALF_WIDTH, HULL_HEIGHT, HULL_HEIGHT_CROUCHED, KNIFE_BACKSTAB_DAMAGE, KNIFE_CONE_COS,
+    HEAVY_KNIFE_BACKSTAB_DAMAGE, HEAVY_KNIFE_DAMAGE, HULL_HALF_WIDTH, HULL_HEIGHT, HULL_HEIGHT_CROUCHED,
+    KNIFE_BACKSTAB_DAMAGE, KNIFE_CONE_COS,
     KNIFE_DAMAGE, KNIFE_RANGE, KNIFE_SOUND_RANGE, MAX_ARMOR, MAX_HEALTH,
     MAX_REWIND_MS, RELOAD_SOUND_RANGE, RESPAWN_MS, SHOT_RANGE, STEP_DISTANCE, STEP_LOUD_CROUCH, STEP_LOUD_RUN, STEP_LOUD_WALK,
     STEP_RANGE, TICK_DT, TICK_RATE, VIS_HURT_SPIKE, VIS_SWING_SPIKE
 } from '../../shared/constants';
 import {
-    GUN_RELOAD, MELEE_SLASH, MELEE_SWING, aimFraction, cancelReloads, createLoadout, emptyReload, fillReserves, heldGun, resetLoadout,
+    GUN_RELOAD, MELEE_HEAVY_SLASH, MELEE_HEAVY_SWING, MELEE_SLASH, MELEE_SWING,
+    aimFraction, cancelReloads, createLoadout, emptyReload, fillReserves, heldGun, resetLoadout,
     shotDirectionFor, stepLoadout
 } from '../../shared/gun';
-import { KNIFE_SLASH, KNIFE_SWING, createKnifeState, resetKnife, stepKnife } from '../../shared/knife';
+import {
+    KNIFE_HEAVY_SLASH, KNIFE_HEAVY_SWING, KNIFE_SLASH, KNIFE_SWING, createKnifeState, resetKnife, stepKnife
+} from '../../shared/knife';
 import {
     BOMB_SIGHT_HEIGHT, BOMB_SOUND_LOUD, BOMB_SOUND_RANGE, CARRY_DROPPED, CARRY_PICKED, createCarry, resetCarry, restingPoint,
     stepCarry
@@ -243,6 +247,7 @@ export class Game implements BotWorld {
     ghostGroup: 0 | 1 = 0;
     roundsPlayed = 0;
     bomb: Vec3 | null = null;
+    private defuser: Player | null = null;
     /** Where the bomb lies after being dropped (before it is planted), or null. */
     dropped: Vec3 | null = null;
     /** Id of the ghost carrying the bomb, 0 when nobody does (dropped, planted, warmup). */
@@ -575,6 +580,7 @@ export class Game implements BotWorld {
     leave(id: number): void {
         // The creator role passes to the longest-connected player by itself (see `creatorId`).
         const p = this.players.get(id);
+        if (p === this.defuser) this.defuser = null;
         if (p) this.observer?.leave?.(this, p);
         if (p && p.id === this.carrierId) this.dropBomb(p, 'lost'); // the bomb stays where they stood
         if (p && this.matchInProgress()) {
@@ -829,6 +835,7 @@ export class Game implements BotWorld {
         cmd.crouch = cmd.crouch === true;
         cmd.use = cmd.use === true;
         cmd.fire = cmd.fire === true;
+        cmd.altFire = cmd.altFire === true;
         cmd.reload = cmd.reload === true;
         cmd.swap = cmd.swap === true;
         cmd.aim = cmd.aim === true;
@@ -837,8 +844,9 @@ export class Game implements BotWorld {
 
         // Rooted during the freeze and while planting or defusing. The client applies the same rule.
         const carrier = p.carry.carrier;
-        const acting = cmd.use && canAct(p.team, this.phase, p.state, this.map, this.bomb, carrier);
-        if (movementLocked(cmd.use, p.team, this.phase, p.state, this.map, this.bomb, carrier)) {
+        const defuseBusy = this.defuseBusy(p);
+        const acting = cmd.use && canAct(p.team, this.phase, p.state, this.map, this.bomb, carrier, defuseBusy);
+        if (movementLocked(cmd.use, p.team, this.phase, p.state, this.map, this.bomb, carrier, defuseBusy)) {
             cmd.forward = 0;
             cmd.right = 0;
             cmd.jump = false;
@@ -869,14 +877,15 @@ export class Game implements BotWorld {
                 this.emitSound(p, 'reload', 1, RELOAD_SOUND_RANGE, p.loadout.slot, emptyReload(p.loadout.guns[p.loadout.slot]));
             }
             // The defender knife: the same windup warning and the same landing as a ghost's swing.
-            else if (r === MELEE_SWING) this.emitSound(p, 'windup', 1, KNIFE_SOUND_RANGE);
-            else if (r === MELEE_SLASH) this.slash(p, cmd);
+            else if (r === MELEE_SWING || r === MELEE_HEAVY_SWING) {
+                this.emitSound(p, 'windup', 1, KNIFE_SOUND_RANGE, undefined, false, r === MELEE_HEAVY_SWING);
+            } else if (r === MELEE_SLASH || r === MELEE_HEAVY_SLASH) this.slash(p, cmd, r === MELEE_HEAVY_SLASH);
         } else {
-            const k = stepKnife(p.knife, cmd.fire, armed);
-            if (k === KNIFE_SLASH) this.slash(p, cmd);
-            else if (k === KNIFE_SWING) {
+            const k = stepKnife(p.knife, cmd.fire, armed, cmd.altFire);
+            if (k === KNIFE_SLASH || k === KNIFE_HEAVY_SLASH) this.slash(p, cmd, k === KNIFE_HEAVY_SLASH);
+            else if (k === KNIFE_SWING || k === KNIFE_HEAVY_SWING) {
                 p.vis = Math.max(p.vis, VIS_SWING_SPIKE);
-                this.emitSound(p, 'windup', 1, KNIFE_SOUND_RANGE);
+                this.emitSound(p, 'windup', 1, KNIFE_SOUND_RANGE, undefined, false, k === KNIFE_HEAVY_SWING);
             }
             // The bomb: a deliberate drop (refused while planting) or a pickup by walking over it. The
             // client runs the same step for this command (shared/bomb.ts).
@@ -890,15 +899,24 @@ export class Game implements BotWorld {
             if (p.team === 'ghosts') {
                 p.vis = Math.max(p.vis, VIS_SWING_SPIKE); // planting gives a ghost away
                 if (p.actionTicks >= PLANT_TICKS) this.plant(p);
-            } else if (p.actionTicks >= DEFUSE_TICKS) {
-                p.actionTicks = 0;
-                p.stats.defuses++;
-                this.observer?.defuse?.(this, p);
-                this.endRound('defenders', 'defused');
+            } else {
+                this.defuser = p;
+                if (p.actionTicks >= DEFUSE_TICKS) {
+                    p.actionTicks = 0;
+                    p.stats.defuses++;
+                    this.observer?.defuse?.(this, p);
+                    this.endRound('defenders', 'defused');
+                }
             }
             return;
         }
         p.actionTicks = 0;
+        if (this.defuser === p) this.defuser = null;
+    }
+
+    private defuseBusy(p: Player): boolean {
+        const owner = this.defuser;
+        return p.team === 'defenders' && this.phase === 'planted' && owner !== null && owner !== p;
     }
 
     /** A live body, or the living teammate behind the spectator camera. An empty team has no eyes or ears. */
@@ -912,7 +930,7 @@ export class Game implements BotWorld {
     }
 
     /** Sends a sound only to players close enough to hear it. */
-    private emitSound(source: Player, kind: SoundEvent['kind'], loud: number, range: number, weapon?: number, empty = false): void {
+    private emitSound(source: Player, kind: SoundEvent['kind'], loud: number, range: number, weapon?: number, empty = false, heavy = false): void {
         let event: SoundEvent | undefined;
         for (const p of this.players.values()) {
             const view = this.viewpoint(p);
@@ -921,6 +939,7 @@ export class Game implements BotWorld {
                 event = { type: 'sound', kind, id: source.id, pos: [...source.state.pos] as Vec3, loud };
                 if (weapon !== undefined) event.weapon = weapon;
                 if (empty) event.empty = true;
+                if (heavy) event.heavy = true;
             }
             p.conn.send(event);
         }
@@ -1027,6 +1046,7 @@ export class Game implements BotWorld {
         resetKnife(victim.knife);
         cancelReloads(victim.loadout); // death cancels a reload
         victim.actionTicks = 0;
+        if (this.defuser === victim) this.defuser = null;
         if (victim.id === this.carrierId) this.dropBomb(victim, 'lost'); // at their feet, on the floor
         this.recordKill(victim, attacker);
         this.observer?.kill?.(this, victim, attacker, kind, weapon, zone);
@@ -1140,16 +1160,28 @@ export class Game implements BotWorld {
      * not behind a wall, against the same lag-compensated positions shots use. Defenders' knives hit
      * for less (DEFENDER_KNIFE); zones do not apply to the knife.
      */
-    private slash(attacker: Player, cmd: NetCmd): void {
-        const { eye, dir, hmin, hmax, target } = this;
+    private slash(attacker: Player, cmd: NetCmd, heavy: boolean): void {
+        const { eye, dir, hmin, hmax, target, feet } = this;
         this.aimFrom(attacker, cmd);
         const viewTime = clamp(cmd.viewTime, this.now - MAX_REWIND_MS, this.now);
-        let best = KNIFE_RANGE;
+        let best = heavy ? rayWorld(this.map.boxes, eye, dir, KNIFE_RANGE) : KNIFE_RANGE;
         let victimYaw = 0;
         let victim: Player | undefined;
+        let zone: HitZone | undefined;
         for (const other of this.players.values()) {
             if (other === attacker || !other.alive || other.team === attacker.team) continue;
             this.rewoundHull(other, viewTime, this.meleeFacing);
+            if (heavy) {
+                // The charged strike checks the aimed point on the rewound hull in front of cover.
+                const d = rayBox(eye, dir, hmin, hmax);
+                if (d >= best) continue;
+                for (let k = 0; k < 3; k++) target[k] = eye[k] + dir[k] * d;
+                zone = hitZone(target, feet, hmax[1] - hmin[1], dir);
+                best = d;
+                victim = other;
+                victimYaw = this.meleeFacing.yaw;
+                continue;
+            }
             // Nearest point of the victim's hull to the knife hand.
             for (let k = 0; k < 3; k++) target[k] = clamp(eye[k], hmin[k], hmax[k]) - eye[k];
             const d = Math.hypot(target[0], target[1], target[2]);
@@ -1170,13 +1202,17 @@ export class Game implements BotWorld {
             // From behind: attacker and victim are facing roughly the same way.
             const backstab = Math.cos(cmd.yaw - victimYaw) > 0.5;
             const defender = attacker.team === 'defenders';
-            const amount = backstab
+            const lightDamage = backstab
                 ? (defender ? DEFENDER_KNIFE.backstabDamage : KNIFE_BACKSTAB_DAMAGE)
                 : (defender ? DEFENDER_KNIFE.damage : KNIFE_DAMAGE);
+            const amount = heavy
+                ? zone === 'head' ? MAX_HEALTH : (backstab ? HEAVY_KNIFE_BACKSTAB_DAMAGE : HEAVY_KNIFE_DAMAGE)[attacker.team]
+                : lightDamage;
             event.victim = victim.id;
             event.damage = amount;
             event.backstab = backstab;
-            if (this.damage(victim, amount, attacker, backstab ? 'backstab' : 'knife')) event.killed = true;
+            if (zone) event.zone = zone;
+            if (this.damage(victim, amount, attacker, backstab ? 'backstab' : 'knife', undefined, zone)) event.killed = true;
         }
         // Heard within knife range. Who was hit is told only to the two players involved and to those
         // who already know where the victim is: a defender's slash must not point out a ghost to the
@@ -1213,6 +1249,10 @@ export class Game implements BotWorld {
     }
 
     private setPhase(phase: Phase, duration: number): void {
+        if (phase !== 'planted' && this.defuser) {
+            this.defuser.actionTicks = 0;
+            this.defuser = null;
+        }
         this.phase = phase;
         this.phaseEndsAt = duration > 0 ? this.now + duration : 0;
         this.observer?.phase?.(this, phase);
@@ -1447,6 +1487,7 @@ export class Game implements BotWorld {
                 me: {
                     team: p.team,
                     actionTicks: p.actionTicks,
+                    ...(p.alive && this.defuseBusy(p) ? { defuseBusy: true } : {}),
                     pos: p.state.pos, vel: p.state.vel, onGround: p.state.onGround, crouched: p.state.crouched,
                     health: p.health, armor: p.armor, alive: p.alive, respawnAt: p.respawnAt, vis: p.vis, loadout: p.loadout, knife: p.knife,
                     spectateId: p.alive ? 0 : view?.id ?? 0,

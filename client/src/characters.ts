@@ -452,16 +452,17 @@ export class Character {
     }
 
     /** This player started a knife swing (its windup sound): a defender holding the knife, or a ghost. */
-    swing(): void {
+    swing(windupSeconds = SWING_WINDUP): void {
         if (!this.canSwing()) return;
-        this.startSync(U_SWING, 1, 0);
+        this.startSync(U_SWING, SWING_WINDUP / windupSeconds, 0);
     }
 
     /** This player's swing landed (the slash event): strike now, from the end of the windup at the latest. */
     slash(): void {
         if (!this.canSwing()) return;
         if (this.syncClip === U_SWING) {
-            if (this.syncT < SWING_WINDUP) this.syncT = SWING_WINDUP;
+            this.syncT = Math.max(SWING_WINDUP, this.syncT * this.syncRate);
+            this.syncRate = 1;
         } else {
             this.startSync(U_SWING, 1, SWING_WINDUP);
         }

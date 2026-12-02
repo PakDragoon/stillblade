@@ -437,7 +437,7 @@ export class Ui {
         item('d', 'Defenders', 'Always visible, armed with guns. You cannot see a standing ghost: follow footsteps, breathing and the knife windup.');
         item('', 'Rounds', 'Four seconds to set up, two minutes to play. In a first-to-six match, teams swap sides after five completed rounds. First-to-three rooms swap after two rounds and first-to-nine rooms after eight.');
         const keys = bindings().value;
-        item('', 'Keys', `Move ${hintText(keys, 'forward')} ${hintText(keys, 'left')} ${hintText(keys, 'back')} ${hintText(keys, 'right')}, attack ${hintText(keys, 'fire')}, aim ${hintText(keys, 'aim')}, reload ${hintText(keys, 'reload')}, plant or defuse ${hintText(keys, 'use')}. You can change every key in Settings.`);
+        item('', 'Keys', `Move ${hintText(keys, 'forward')} ${hintText(keys, 'left')} ${hintText(keys, 'back')} ${hintText(keys, 'right')}, attack ${hintText(keys, 'fire')}, aim or heavy knife attack ${hintText(keys, 'aim')}, reload ${hintText(keys, 'reload')}, plant or defuse ${hintText(keys, 'use')}. You can change every key in Settings.`);
         const hfoot = footer(how);
         h('span', 'sp', '', hfoot);
         button('Got it', 'primary', hfoot, () => {

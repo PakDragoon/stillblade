@@ -30,7 +30,7 @@ box, and the passage under it is 1.9 m clear (standing room, no jumping).
 from math import cos, exp, sin
 from mapkit import MapDef
 import mapshapes as shapes
-from maps import _drycreek_scenery
+from maps import _drycreek_scenery, _drycreek_site_b
 
 MAP = MapDef("drycreek", "Dry Creek")
 m = MAP
@@ -757,25 +757,7 @@ m.visual("a_tank_deck", "dc_paint", (_c[0] - 1.45, _c[1] - 1.45, ROOF_TOP + 0.25
 shapes.cylinder(m, "a_tank_body", "dc_paint", (_c[0], _c[1], (ROOF_TOP + 0.3 + _mx[2]) / 2), 1.6, _mx[2] - ROOF_TOP - 0.32,
                 "z", 14, (0.24, 0.27, 0.23))
 
-# ---- Site B transformer: tank, cooling fins, insulators, conservator ------------------------------
-_mn, _mx = model_box("b_transformer")
-F = shapes.Frame(m, "b_transformer_m", _mn, _mx)
-TR_COL = (0.4, 0.45, 0.4)
-F.box("dc_paint", 0.0, F.L, 0.0, F.W, 0.0, 0.18, DARK_STEEL)                                 # skid
-F.box("dc_paint", 0.3, F.L - 0.3, 0.3, F.W - 0.3, 0.18, F.H - 0.05, TR_COL)                   # tank
-F.box("dc_paint", 0.25, F.L - 0.25, 0.25, F.W - 0.25, F.H - 0.05, F.H, tuple(c * 0.85 for c in TR_COL), 0.5)
-for k in range(int((F.L - 0.8) / 0.22)):                                                    # fins, both long sides
-    u = 0.4 + k * 0.22
-    F.box("dc_paint", u, u + 0.05, 0.0, 0.3, 0.35, F.H - 0.35, tuple(c * 0.92 for c in TR_COL), 0.15)
-    F.box("dc_paint", u, u + 0.05, F.W - 0.3, F.W, 0.35, F.H - 0.35, tuple(c * 0.92 for c in TR_COL), 0.15)
-for j in range(3):                                                                          # HV bushings
-    F.cyl("dc_paint", 1.0 + j * 1.2, F.W * 0.35, F.H + 0.35, 0.09, 0.7, "z", 8, (0.45, 0.22, 0.12), 0.3)
-    F.cyl("dc_paint", 1.2 + j * 1.0, F.W * 0.72, F.H + 0.2, 0.06, 0.4, "z", 8, (0.45, 0.22, 0.12), 0.3)
-F.cyl("dc_paint", F.L / 2, F.W * 0.5, F.H + 0.45, 0.28, F.L * 0.45, "u", 10, TR_COL, 0.4)    # conservator
-for u in (F.L * 0.3, F.L * 0.7):
-    F.box("dc_paint", u - 0.05, u + 0.05, F.W * 0.5 - 0.05, F.W * 0.5 + 0.05, F.H, F.H + 0.2, DARK_STEEL, 0.2)
-m.wall_rect((AX(64.0 + 0.3), AY(49.75), BASIN + 1.25), 0, -1, 0.7, 0.6, (0.95, 0.75, 0.05), layer=0)  # warning plate
-m.wall_text("4", (AX(64.0 + 0.3), AY(49.75), BASIN + 1.25), 0, -1, 0.35, (0.05, 0.05, 0.05), stroke=0.12)
+_drycreek_site_b.transformer(m, *model_box("b_transformer"))
 
 # ---- Site A console: a bank of radio and control racks --------------------------------------------
 _mn, _mx = model_box("a_console")

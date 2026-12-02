@@ -23,8 +23,8 @@ export const IDLE_ROUNDS = 2;
 /** A match that lost a whole team is held this long, waiting for players to return, before the room resets. */
 export const GRACE_MS = 60_000;
 /** Hold times, counted in the player's own commands (60 per second). */
-export const PLANT_TICKS = 180;
-export const DEFUSE_TICKS = 300;
+export const PLANT_TICKS = 240;
+export const DEFUSE_TICKS = 420;
 /** Horizontal reach for defusing. */
 export const DEFUSE_RANGE = 1.6;
 export const ROUNDS_TO_WIN = 6;
@@ -43,10 +43,12 @@ export function insideSite(pos: Vec3, map: MapData): boolean {
  * Whether holding the use key does something for this player right now: plant (only the ghost carrying
  * the bomb, `carrier`, in a site during a live round) or defuse. `carrier` is ignored for defenders.
  */
-export function canAct(team: Team, phase: Phase, state: PlayerState, map: MapData, bomb: Vec3 | null, carrier: boolean): boolean {
+export function canAct(
+    team: Team, phase: Phase, state: PlayerState, map: MapData, bomb: Vec3 | null, carrier: boolean, defuseBusy = false
+): boolean {
     if (!state.onGround) return false;
     if (team === 'ghosts') return carrier && phase === 'live' && insideSite(state.pos, map);
-    return phase === 'planted' && bomb !== null &&
+    return !defuseBusy && phase === 'planted' && bomb !== null &&
         Math.hypot(state.pos[0] - bomb[0], state.pos[2] - bomb[2]) <= DEFUSE_RANGE &&
         Math.abs(state.pos[1] - bomb[1]) < 1.5;
 }
@@ -56,9 +58,10 @@ export function canAct(team: Team, phase: Phase, state: PlayerState, map: MapDat
  * Client and server both apply this before simulating, so prediction matches.
  */
 export function movementLocked(
-    use: boolean, team: Team, phase: Phase, state: PlayerState, map: MapData, bomb: Vec3 | null, carrier: boolean
+    use: boolean, team: Team, phase: Phase, state: PlayerState, map: MapData, bomb: Vec3 | null, carrier: boolean,
+    defuseBusy = false
 ): boolean {
-    return phase === 'freeze' || (use && canAct(team, phase, state, map, bomb, carrier));
+    return phase === 'freeze' || (use && canAct(team, phase, state, map, bomb, carrier, defuseBusy));
 }
 
 /** Attacks and new reloads are locked during freeze, round results and objective interactions. */
@@ -67,11 +70,12 @@ export function weaponsArmed(phase: Phase, acting: boolean): boolean {
 }
 
 /** Mask the delayed client's trigger and reload intent before prediction and transmission. */
-export function gateWeaponInput(input: { fire: boolean; reload: boolean }, phase: Phase, acting: boolean): boolean {
+export function gateWeaponInput(input: { fire: boolean; reload: boolean; altFire?: boolean }, phase: Phase, acting: boolean): boolean {
     const armed = weaponsArmed(phase, acting);
     if (!armed) {
         input.fire = false;
         input.reload = false;
+        if (input.altFire) input.altFire = false;
     }
     return armed;
 }

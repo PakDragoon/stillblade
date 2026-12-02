@@ -92,6 +92,70 @@ function sampleChannel(c: Channel, t: number, w0 = 1): void {
     else c.node.setLocalScale(x, y, z);
 }
 
+/** Two-bone arm pose in the imported rig's coordinate space. All scratch objects are reused. */
+class PlantArm {
+    private readonly reach = new pc.Vec3();
+    private readonly bend = new pc.Vec3();
+    private readonly elbow = new pc.Vec3();
+    private readonly forearm = new pc.Vec3();
+    private readonly q = new pc.Quat();
+    private readonly upperPose = new pc.Quat();
+    private readonly lowerPose = new pc.Quat();
+    private readonly handPose = new pc.Quat();
+    private readonly inverse = new pc.Quat();
+
+    constructor(private readonly upper: pc.GraphNode, private readonly lower: pc.GraphNode,
+        private readonly hand: pc.GraphNode, private readonly side: number) {}
+
+    reachFor(x: number, y: number, z: number, wristTilt: number,
+        pointX?: number, pointY = 0, pointZ = 0): void {
+        const start = this.upper.getLocalPosition();
+        const upperLength = this.lower.getLocalPosition().length();
+        const lowerLength = this.hand.getLocalPosition().length();
+        this.reach.set(x - start.x, y - start.y, z - start.z);
+        const distance = Math.min(this.reach.length(), upperLength + lowerLength - 0.004);
+        this.reach.normalize();
+
+        // Keep the elbow out and below the case. Project that bias perpendicular to the reach.
+        this.bend.set(this.side * 0.68, -0.91, 0.04);
+        const along = this.bend.dot(this.reach);
+        this.bend.set(this.bend.x - this.reach.x * along, this.bend.y - this.reach.y * along,
+            this.bend.z - this.reach.z * along).normalize();
+        const offset = (distance * distance + upperLength * upperLength - lowerLength * lowerLength) / (2 * distance);
+        const height = Math.sqrt(Math.max(0, upperLength * upperLength - offset * offset));
+        this.elbow.copy(this.reach).mulScalar(offset).add(this.bend.mulScalar(height));
+        this.forearm.copy(this.reach).mulScalar(distance).sub(this.elbow).normalize();
+        this.elbow.normalize();
+
+        // Align each animated bone by the shortest rotation, preserving the authored axial roll.
+        this.upperPose.copy(this.upper.getLocalRotation());
+        this.upperPose.transformVector(this.lower.getLocalPosition(), this.bend).normalize();
+        this.q.setFromDirections(this.bend, this.elbow);
+        this.upperPose.mul2(this.q, this.upperPose);
+        this.upper.setLocalRotation(this.upperPose);
+        this.inverse.copy(this.upperPose).invert().transformVector(this.forearm, this.forearm);
+        this.lowerPose.copy(this.lower.getLocalRotation());
+        this.lowerPose.transformVector(this.hand.getLocalPosition(), this.bend).normalize();
+        this.q.setFromDirections(this.bend, this.forearm);
+        this.lowerPose.mul2(this.q, this.lowerPose);
+        this.lower.setLocalRotation(this.lowerPose);
+
+        this.handPose.copy(this.hand.getLocalRotation());
+        this.q.setFromEulerAngles(this.side * wristTilt, 0, 0);
+        this.handPose.mul(this.q);
+        if (pointX !== undefined) {
+            // Point the right index finger toward the case in rig space, not along the forearm.
+            this.reach.set(pointX - x, pointY - y, pointZ - z).normalize();
+            this.inverse.mul2(this.upperPose, this.lowerPose).invert().transformVector(this.reach, this.reach);
+            this.bend.set(-1, 0, 0);
+            this.handPose.transformVector(this.bend, this.bend);
+            this.q.setFromDirections(this.bend, this.reach);
+            this.handPose.mul2(this.q, this.handPose);
+        }
+        this.hand.setLocalRotation(this.handPose);
+    }
+}
+
 export class VmRig {
     readonly root: pc.Entity;
     readonly meshInstances: pc.MeshInstance[] = [];
@@ -110,6 +174,12 @@ export class VmRig {
     private variant = '';
     private lastClip: VmClip | null = null;
     private lastTime = -1;
+    private readonly weaponBone: pc.GraphNode | null;
+    private readonly plantLeft: PlantArm | null;
+    private readonly plantRight: PlantArm | null;
+    private readonly plantIndex: (pc.GraphNode | null)[];
+    private readonly indexPose = new pc.Quat();
+    private planting = false;
 
     constructor(res: pc.ContainerResource, layers: number[], material: pc.Material) {
         const e = res.instantiateRenderEntity({ castShadows: false, receiveShadows: false });
@@ -132,6 +202,17 @@ export class VmRig {
         this.rearSight = e.findByName('rearsight');
         this.muzzle = e.findByName('muzzle');
         this.muzzleBare = e.findByName('muzzle_bare');
+        this.weaponBone = e.findByName('weapon');
+        const plantArm = (suffix: string, side: number): PlantArm | null => {
+            const upper = e.findByName(`upperarm_${suffix}`);
+            const lower = e.findByName(`lowerarm_${suffix}`);
+            const hand = e.findByName(`hand_${suffix}`);
+            return upper && lower && hand ? new PlantArm(upper, lower, hand, side) : null;
+        };
+        const isKnife = this.variants.has('vm_ghost');
+        this.plantLeft = isKnife ? plantArm('l', -1) : null;
+        this.plantRight = isKnife ? plantArm('r', 1) : null;
+        this.plantIndex = isKnife ? [e.findByName('index_01_r'), e.findByName('index_02_r'), e.findByName('index_03_r')] : [];
         for (const a of res.animations) {
             const track = a.resource as pc.AnimTrack | undefined;
             if (!track) continue;
@@ -182,6 +263,10 @@ export class VmRig {
     /** Poses every bone at `time` seconds of `clip` (clamped to the clip). Cheap when nothing changed. */
     pose(clip: VmClip | undefined, time: number): void {
         if (!clip) return;
+        if (this.planting) {
+            this.planting = false;
+            this.weaponBone?.setLocalScale(1, 1, 1);
+        }
         const t = time < 0 ? 0 : time > clip.duration ? clip.duration : time;
         if (clip === this.lastClip && t === this.lastTime) return;
         this.lastClip = clip;
@@ -189,6 +274,22 @@ export class VmRig {
         const ch = clip.channels;
         for (let i = 0; i < ch.length; i++) sampleChannel(ch[i], t);
         this.hideParts();
+    }
+
+    /** Use the ghost hands and the same skeleton while handling the objective prop. */
+    posePlant(idle: VmClip, x: number, y: number, z: number, tap: number, placing: number): void {
+        this.pose(idle, 0);
+        this.plantLeft?.reachFor(x - 0.136, y - 0.034, z + 0.115, -12);
+        this.plantRight?.reachFor(x + 0.134 - tap * 0.021, y + 0.070 - tap * 0.030,
+            z + 0.119 - tap * 0.024, 19 - placing * 22, x + 0.068, y + 0.032, z + 0.023);
+        // The index finger extends ahead of the keypad tap while the other fingers stay curled.
+        for (let i = 0; i < this.plantIndex.length; i++) {
+            const joint = this.plantIndex[i];
+            if (joint) joint.setLocalRotation(this.indexPose.slerp(joint.getLocalRotation(), pc.Quat.IDENTITY, 0.55 + 0.29 * tap));
+        }
+        this.weaponBone?.setLocalScale(HIDDEN, HIDDEN, HIDDEN);
+        this.planting = true;
+        this.lastTime = -1;
     }
 
     /**
